@@ -27,6 +27,7 @@ namespace Crownfall
             Random.InitState(randomSeed);
             NavGrid.Init(GameData.MapSize);
 
+            SoundManager.Ensure();
             var gm = gameObject.AddComponent<GameManager>();
             CreateGround();
             CreateLight();

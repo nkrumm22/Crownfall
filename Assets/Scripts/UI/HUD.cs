@@ -34,10 +34,11 @@ namespace Crownfall
         void OnDestroy() { if (Instance == this) Instance = null; }
 
         /// <summary>Show a short message in the middle of the screen (e.g. "Not enough resources").</summary>
-        public static void Flash(string text)
+        public static void Flash(string text, SoundId? sound = SoundId.Error)
         {
             flashText = text;
             flashUntil = Time.unscaledTime + 2f;
+            if (sound.HasValue) SoundManager.PlayUI(sound.Value, 0.6f, 0.3f);
         }
 
         float W => Screen.width / scale;
@@ -236,7 +237,7 @@ namespace Crownfall
 
         void DrawHelp(PlayerController pc)
         {
-            var r = new Rect(W - 300, TopBarHeight + 6, 292, 184);
+            var r = new Rect(W - 300, TopBarHeight + 6, 292, 200);
             Box(r, new Color(0, 0, 0, 0.45f));
             GUI.Label(new Rect(r.x + 8, r.y + 4, r.width - 16, r.height - 8),
                 "<b>Controls</b>\n" +
@@ -246,6 +247,7 @@ namespace Crownfall
                 "WASD / arrows / screen edge: move camera\n" +
                 "Scroll: zoom    Space: go to your Keep\n" +
                 "F: attack-move    H: select whole army\n" +
+                "M: music on/off\n" +
                 "Z X C V B: build, train, research (see buttons)\n" +
                 "Minimap: left-click to look, right-click to move\n" +
                 "Goal: destroy every enemy building.", smallLabel);

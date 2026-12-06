@@ -93,12 +93,17 @@ namespace Crownfall
         }
 
         /// <summary>Swing the tool arm every so often while gathering or building.</summary>
-        void AnimateWork()
+        void AnimateWork(Vector3 workPoint, bool building)
         {
             workAnimTimer -= Time.deltaTime;
             if (workAnimTimer > 0f) return;
             workAnimTimer = 0.7f;
             if (animator != null) animator.PlayAction();
+
+            Vector3 at = Vector3.Lerp(Position, workPoint, 0.5f) + Vector3.up * 0.8f;
+            if (building) { SoundManager.PlayAt(SoundId.Hammer, at, 0.5f, 0.1f); Fx.Chips(at, new Color(0.6f, 0.45f, 0.28f), 2); }
+            else if (gatherNode != null && gatherNode.Type == ResourceType.Wood) { SoundManager.PlayAt(SoundId.Chop, at, 0.5f, 0.1f); Fx.Chips(at, new Color(0.55f, 0.38f, 0.2f), 2); }
+            else if (gatherNode != null && gatherNode.Type == ResourceType.Gold) { SoundManager.PlayAt(SoundId.Mine, at, 0.4f, 0.1f); Fx.Chips(at, new Color(1f, 0.82f, 0.2f), 2); }
         }
 
         public static readonly System.Collections.Generic.List<Unit> Active = new System.Collections.Generic.List<Unit>();
@@ -222,9 +227,19 @@ namespace Crownfall
                 attackTimer = Stats.AttackCooldown;
                 if (animator != null) animator.PlayAction();
                 if (Stats.Ranged)
+                {
                     Projectile.Fire(Position + Vector3.up * 1.4f, target, Damage, this, Faction.Color);
+                    SoundManager.PlayAt(SoundId.ArrowShoot, Position, 0.6f, 0.08f);
+                }
                 else
+                {
+                    // Hit point: on the target's edge, facing us
+                    Vector3 toUs = Position - target.Position; toUs.y = 0f;
+                    Vector3 hit = target.Position + toUs.normalized * Mathf.Min(target.Radius, toUs.magnitude) + Vector3.up * 1.2f;
                     target.TakeDamage(Damage, this);
+                    if (target is Building) { Fx.Chips(hit, new Color(0.6f, 0.58f, 0.54f), 3); SoundManager.PlayAt(SoundId.Hammer, hit, 0.7f, 0.08f); }
+                    else { Fx.Sparks(hit, IsPeasant ? 3 : 6); SoundManager.PlayAt(IsPeasant ? SoundId.Chop : SoundId.SwordHit, hit, 0.8f, 0.06f); }
+                }
             }
         }
 
@@ -255,7 +270,7 @@ namespace Crownfall
             }
 
             Face(gatherNode.Position);
-            AnimateWork();
+            AnimateWork(gatherNode.Position, false);
             gatherTimer += Time.deltaTime;
             if (gatherTimer >= Faction.GatherTime)
             {
@@ -309,12 +324,27 @@ namespace Crownfall
                 return;
             }
             Face(buildTarget.Position);
-            AnimateWork();
+            AnimateWork(buildTarget.Position, true);
             buildTarget.AddBuildProgress(Time.deltaTime);
+        }
+
+        protected override void Die()
+        {
+            Fx.Corpse(this);
+            SoundManager.PlayAt(SoundId.Death, Position, 0.7f, 0.1f);
+            base.Die();
         }
 
         protected override void OnDamaged(Entity attacker)
         {
+            // A little "flinch": the model swells for a split second.
+            if (animator != null && animator.Rig != null && animator.Rig.Body != null)
+            {
+                var tween = animator.Rig.Body.GetComponent<Tween>();
+                if (tween == null) tween = animator.Rig.Body.gameObject.AddComponent<Tween>();
+                tween.Punch(Vector3.one, 0.12f, 0.15f);
+            }
+
             // Fight back if we were just standing around.
             if (attacker == null || !attacker.IsAlive) return;
             if (Order == UnitOrder.Idle)

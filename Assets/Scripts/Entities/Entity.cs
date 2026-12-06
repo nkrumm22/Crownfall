@@ -22,6 +22,7 @@ namespace Crownfall
         public float LastDamagedTime { get; private set; } = -999f;
 
         GameObject selectionRing;
+        GameObject hoverRing;
 
         protected void InitEntity(Faction faction, float maxHealth, float radius)
         {
@@ -29,8 +30,38 @@ namespace Crownfall
             MaxHealth = maxHealth;
             Health = maxHealth;
             Radius = radius;
-            selectionRing = Shapes.SelectionRing(transform, radius,
-                faction != null && faction.IsPlayer ? new Color(0.2f, 1f, 0.2f) : new Color(1f, 0.25f, 0.2f));
+            var color = faction != null && faction.IsPlayer ? new Color(0.3f, 1f, 0.35f) : new Color(1f, 0.3f, 0.25f);
+            selectionRing = CreateMarker("SelectionRing", color, 0.14f);
+            hoverRing = CreateMarker("HoverRing", new Color(0.85f, 0.85f, 0.8f), 0.07f);
+        }
+
+        /// <summary>A ring under a unit, or a square frame around a building.</summary>
+        GameObject CreateMarker(string name, Color color, float thickness)
+        {
+            var root = new GameObject(name);
+            root.transform.SetParent(transform, false);
+            root.transform.localPosition = new Vector3(0, 0.05f, 0);
+            if (this is Building b)
+            {
+                Vector2 h = b.HalfExtents + Vector2.one * 0.45f;
+                var box = LowPoly.Box;
+                LowPoly.Part(box, root.transform, new Vector3(0, 0, h.y), new Vector3(h.x * 2f + thickness, 0.04f, thickness), color);
+                LowPoly.Part(box, root.transform, new Vector3(0, 0, -h.y), new Vector3(h.x * 2f + thickness, 0.04f, thickness), color);
+                LowPoly.Part(box, root.transform, new Vector3(h.x, 0, 0), new Vector3(thickness, 0.04f, h.y * 2f), color);
+                LowPoly.Part(box, root.transform, new Vector3(-h.x, 0, 0), new Vector3(thickness, 0.04f, h.y * 2f), color);
+            }
+            else
+            {
+                float size = Radius * 2.7f * (thickness < 0.1f ? 1.08f : 1f);
+                LowPoly.Part(LowPoly.Ring, root.transform, Vector3.zero, new Vector3(size, 1f, size), color);
+            }
+            foreach (var r in root.GetComponentsInChildren<Renderer>())
+            {
+                r.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+                r.receiveShadows = false;
+            }
+            root.SetActive(false);
+            return root;
         }
 
         protected virtual void OnEnable() { All.Add(this); }
@@ -48,7 +79,23 @@ namespace Crownfall
 
         public void SetSelected(bool selected)
         {
-            if (selectionRing != null) selectionRing.SetActive(selected);
+            if (selectionRing == null) return;
+            bool was = selectionRing.activeSelf;
+            selectionRing.SetActive(selected);
+            if (hoverRing != null && selected) hoverRing.SetActive(false);
+            if (selected && !was)
+            {
+                var tween = selectionRing.GetComponent<Tween>();
+                if (tween == null) tween = selectionRing.AddComponent<Tween>();
+                tween.Punch(Vector3.one, 0.35f, 0.18f); // little "pop" when selected
+            }
+        }
+
+        /// <summary>Faint ring while the mouse is over this.</summary>
+        public void SetHovered(bool hovered)
+        {
+            if (hoverRing == null) return;
+            hoverRing.SetActive(hovered && (selectionRing == null || !selectionRing.activeSelf));
         }
 
         public Vector3 Position => transform.position;

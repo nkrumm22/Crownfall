@@ -97,6 +97,9 @@ namespace Crownfall
         }
 
         /// <summary>Distance from a point to the edge of this building's square footprint.</summary>
+        /// <summary>Half the width and depth of the footprint (x, z).</summary>
+        public Vector2 HalfExtents => new Vector2(Stats.Size.x * 0.5f, Stats.Size.z * 0.5f);
+
         public override float SurfaceDistance(Vector3 point)
         {
             float dx = Mathf.Max(Mathf.Abs(point.x - Position.x) - Stats.Size.x * 0.5f, 0f);
@@ -112,7 +115,19 @@ namespace Crownfall
             buildProgress += seconds;
             Health = Mathf.Min(MaxHealth, Health + MaxHealth * 0.9f * seconds / Stats.BuildTime);
             UpdateModelScale();
-            if (buildProgress >= Stats.BuildTime) Finish();
+            if (buildProgress >= Stats.BuildTime)
+            {
+                Finish();
+                Fx.Dust(Position, Mathf.Max(HalfExtents.x, HalfExtents.y), 18);
+                if (Faction.IsPlayer) SoundManager.PlayUI(SoundId.Complete, 0.7f);
+            }
+        }
+
+        protected override void Die()
+        {
+            Fx.Collapse(this);
+            SoundManager.PlayAt(SoundId.Collapse, Position, 1f, 0.2f);
+            base.Die();
         }
 
         void Finish()
@@ -187,7 +202,7 @@ namespace Crownfall
                     researching = null;
                     researchTimer = 0f;
                     Faction.FinishResearch(done);
-                    if (Faction.IsPlayer) HUD.Flash($"Research complete: {GameData.Upgrades[done].Name}");
+                    if (Faction.IsPlayer) HUD.Flash($"Research complete: {GameData.Upgrades[done].Name}", SoundId.Complete);
                 }
             }
 
@@ -244,6 +259,7 @@ namespace Crownfall
             if (dir.sqrMagnitude < 0.01f) dir = Vector3.forward;
             dir.Normalize();
             var unit = Unit.Create(type, Faction, Position + dir * (Radius + 1.2f));
+            if (Faction.IsPlayer) SoundManager.PlayUI(SoundId.UnitReady, 0.45f, 0.5f);
             if (RallyPoint.HasValue) unit.OrderMove(RallyPoint.Value);
             else if (unit.IsPeasant && GameManager.Instance != null)
             {
