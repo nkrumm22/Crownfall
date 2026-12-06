@@ -137,6 +137,12 @@ namespace Crownfall
             }
         }
 
+        public void Heal(float amount)
+        {
+            if (!IsAlive) return;
+            Health = Mathf.Min(MaxHealth, Health + amount);
+        }
+
         /// <summary>Armour upgrades shrink incoming damage here.</summary>
         protected virtual float ModifyIncomingDamage(float amount) => amount;
 

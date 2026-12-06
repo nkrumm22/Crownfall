@@ -16,6 +16,8 @@ namespace Crownfall
 
         public bool IsGameOver { get; private set; }
         public Faction Winner { get; private set; }
+        /// <summary>True if the game was won by holding the Throne.</summary>
+        public bool WonByThrone { get; private set; }
         /// <summary>Seconds since this game started (stops while paused).</summary>
         public float GameTime { get; private set; }
         public bool IsPaused { get; private set; }
@@ -68,6 +70,17 @@ namespace Crownfall
                 if (f.Defeated || f.Buildings.Count > 0) continue;
                 f.Defeated = true;
                 if (!f.IsPlayer) HUD.Flash($"{f.Name} has fallen!", SoundId.Horn);
+            }
+
+            // Holding the Throne long enough wins outright.
+            var throne = Throne.Instance;
+            if (throne != null && throne.Owner != null && !throne.Owner.Defeated && throne.HoldTime >= GameData.ThroneHoldToWin)
+            {
+                IsGameOver = true;
+                WonByThrone = true;
+                Winner = throne.Owner;
+                OnGameOver(Winner == Player);
+                return;
             }
 
             if (Player.Defeated)
@@ -127,10 +140,45 @@ namespace Crownfall
         {
             if (Mathf.Abs(pos.x) > HalfMap - radius || Mathf.Abs(pos.z) > HalfMap - radius) return false;
             if (Water.Overlaps(pos, radius + 0.5f)) return false;
+            if (Throne.Instance != null && Entity.FlatDistance(pos, Throne.Instance.Position) < radius + GameData.ThroneRadius + 1f) return false;
             foreach (var b in Building.Active)
                 if (b != null && Entity.FlatDistance(pos, b.Position) < radius + b.Radius + 1f) return false;
             foreach (var n in ResourceNode.All)
                 if (n != null && Entity.FlatDistance(pos, n.Position) < radius + n.Radius + 0.8f) return false;
+            return true;
+        }
+
+        /// <summary>
+        /// Can a building with this rectangular footprint go here? Used for walls and gates, which
+        /// may touch other wall pieces end to end (other buildings need a 1 m gap).
+        /// </summary>
+        public static bool IsFootprintFree(Vector3 pos, Vector2 half, bool wallPiece)
+        {
+            if (Mathf.Abs(pos.x) > HalfMap - half.x || Mathf.Abs(pos.z) > HalfMap - half.y) return false;
+            float r = Mathf.Max(half.x, half.y);
+            if (Throne.Instance != null && Entity.FlatDistance(pos, Throne.Instance.Position) < r + GameData.ThroneRadius) return false;
+            foreach (var w in Water.Areas)
+                if (pos.x + half.x > w.xMin - 0.3f && pos.x - half.x < w.xMax + 0.3f &&
+                    pos.z + half.y > w.yMin - 0.3f && pos.z - half.y < w.yMax + 0.3f) return false;
+            foreach (var b in Building.Active)
+            {
+                if (b == null) continue;
+                float gap = wallPiece && b.IsWallPiece ? -0.01f : 1f; // wall pieces may touch each other
+                Vector2 h = b.HalfExtents;
+                if (Mathf.Abs(pos.x - b.Position.x) < half.x + h.x + gap && Mathf.Abs(pos.z - b.Position.z) < half.y + h.y + gap) return false;
+            }
+            foreach (var n in ResourceNode.All)
+            {
+                if (n == null) continue;
+                float dx = Mathf.Max(Mathf.Abs(n.Position.x - pos.x) - half.x, 0f);
+                float dz = Mathf.Max(Mathf.Abs(n.Position.z - pos.z) - half.y, 0f);
+                if (dx * dx + dz * dz < (n.Radius + 0.5f) * (n.Radius + 0.5f)) return false;
+            }
+            foreach (var u in Unit.Active)
+            {
+                if (u == null || !u.IsAlive || u.Faction.IsPlayer) continue; // can't wall in an enemy's face
+                if (Mathf.Abs(u.Position.x - pos.x) < half.x + u.Radius && Mathf.Abs(u.Position.z - pos.z) < half.y + u.Radius) return false;
+            }
             return true;
         }
 

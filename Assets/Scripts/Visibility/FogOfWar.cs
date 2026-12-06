@@ -166,7 +166,7 @@ namespace Crownfall
         bool BuildingInSight(Building b)
         {
             if (IsVisible(b.Position)) return true;
-            Vector3 h = b.Stats.Size * 0.5f;
+            Vector3 h = b.Size * 0.5f;
             return IsVisible(b.Position + new Vector3(h.x, 0, h.z)) || IsVisible(b.Position + new Vector3(-h.x, 0, h.z)) ||
                    IsVisible(b.Position + new Vector3(h.x, 0, -h.z)) || IsVisible(b.Position + new Vector3(-h.x, 0, -h.z));
         }

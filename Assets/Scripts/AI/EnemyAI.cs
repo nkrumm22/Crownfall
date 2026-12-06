@@ -25,6 +25,7 @@ namespace Crownfall
         Faction waveTarget;
         Unit scout;
         int scoutStep;
+        bool throneWave;   // the current attack is aimed at the Throne
         readonly HashSet<Building> known = new HashSet<Building>(); // enemy buildings we've seen
 
         static readonly Vector3[] StartCorners = { new Vector3(-45, 0, -45), new Vector3(45, 0, 45), new Vector3(45, 0, -45), new Vector3(-45, 0, 45) };
@@ -63,10 +64,12 @@ namespace Crownfall
             ManageTraining();
             ManageScout(gm);
             ManageArmy(gm);
+            UseLordAbilities();
         }
 
         List<Unit> Peasants => me.Units.Where(u => u.IsPeasant).ToList();
         List<Unit> Army => me.Units.Where(u => u.IsMilitary && u != scout).ToList();
+        static Throne TheThrone => Throne.Instance;
         IEnumerable<Faction> LivingRivals => GameManager.Instance.Factions.Where(f => f != me && !f.Defeated);
         Vector3 Home => me.Keep != null ? me.Keep.Position : (me.Buildings.Count > 0 ? me.Buildings[0].Position : Vector3.zero);
 
@@ -97,7 +100,7 @@ namespace Crownfall
                 if (scoutStep >= StartCorners.Length + 1) return; // one full scouting trip is enough
                 // Prefer a fast knight, then any soldier, then a peasant.
                 scout = me.Units.Where(u => u.Type == UnitType.Knight).FirstOrDefault()
-                        ?? me.Units.Where(u => u.IsMilitary).FirstOrDefault()
+                        ?? me.Units.Where(u => u.IsMilitary && u.Type != UnitType.Lord).FirstOrDefault()
                         ?? (Peasants.Count > 6 ? Peasants.Last() : null);
                 if (scout == null) return;
             }
@@ -231,6 +234,14 @@ namespace Crownfall
                 reserveWood = GameData.Buildings[next.Value].CostWood;
             }
 
+            // A Lord leads the army once the house has a Barracks and some soldiers.
+            var keep = me.Keep;
+            if (keep != null && keep.IsComplete && !me.HasLord && me.HasCompleted(BuildingType.Barracks) && Army.Count >= 3)
+            {
+                var ls = GameData.Units[UnitType.Lord];
+                if (me.Gold - ls.CostGold >= reserveGold) keep.TryQueue(UnitType.Lord);
+            }
+
             foreach (var b in me.Buildings.Where(x => x.IsComplete && x.Type != BuildingType.Keep && x.Stats.Trains.Length > 0).ToList())
             {
                 if (b.QueueCount >= 2) continue;
@@ -293,12 +304,28 @@ namespace Crownfall
             if (!attacking)
             {
                 if (underAttack) return;
-                if (gm.GameTime >= firstAttackTime && army.Count >= waveSize)
+                // Someone else is close to winning with the Throne: drop everything and take it back.
+                var throne = TheThrone;
+                bool throneUrgent = throne != null && throne.Owner != null && throne.Owner != me && throne.HoldTime > 45f;
+                if (throneUrgent && army.Count >= 3)
                 {
-                    waveTarget = PickWaveTarget();
-                    if (waveTarget == null) return;
+                    attacking = true; throneWave = true;
+                    SendToThrone(WaveMembers(army));
+                }
+                else if (gm.GameTime >= firstAttackTime && army.Count >= waveSize)
+                {
                     attacking = true;
                     waveSize += profile.WaveGrowth;
+                    // Sometimes go for the Throne instead of a castle.
+                    if (throne != null && throne.Owner != me && Random.value < 0.35f)
+                    {
+                        throneWave = true;
+                        SendToThrone(WaveMembers(army));
+                        return;
+                    }
+                    throneWave = false;
+                    waveTarget = PickWaveTarget();
+                    if (waveTarget == null) { attacking = false; return; }
                     SendWave(WaveMembers(army));
                 }
                 else
@@ -312,7 +339,27 @@ namespace Crownfall
 
             // Attacking
             var wave = army.Where(u => Entity.FlatDistance(u.Position, home) > 25f).ToList();
-            if (army.Count < 2) { attacking = false; return; }
+            if (army.Count < 2) { attacking = false; throneWave = false; return; }
+
+            if (throneWave)
+            {
+                var throne = TheThrone;
+                if (throne == null) { throneWave = false; attacking = false; return; }
+                // Retreat if the fight at the Throne is hopeless.
+                if (profile.RetreatRatio > 0f && wave.Count > 0)
+                {
+                    var foes = LivingRivals.SelectMany(f => f.Units).Where(u => Entity.FlatDistance(u.Position, throne.Position) < 18f);
+                    if (Strength(wave) < Strength(foes) * profile.RetreatRatio)
+                    {
+                        foreach (var u in wave) u.OrderMove(home + (Vector3.zero - home).normalized * 10f);
+                        attacking = false; throneWave = false;
+                        return;
+                    }
+                }
+                // Hold the ring: idle units that wandered off go back to it.
+                SendToThrone(WaveMembers(army).Where(u => u.IsIdle && Entity.FlatDistance(u.Position, throne.Position) > GameData.ThroneRadius - 1.5f).ToList());
+                return;
+            }
             if (waveTarget == null || waveTarget.Defeated) waveTarget = PickWaveTarget();
             if (waveTarget == null) { attacking = false; return; }
 
@@ -330,6 +377,31 @@ namespace Crownfall
             }
 
             SendWave(WaveMembers(army).Where(u => u.IsIdle).ToList());
+        }
+
+        void SendToThrone(List<Unit> units)
+        {
+            var throne = TheThrone;
+            if (throne == null) return;
+            for (int i = 0; i < units.Count; i++)
+            {
+                // Spread out around the dais, inside the capture ring.
+                float a = (i * 137.5f + me.Id * 40f) * Mathf.Deg2Rad;
+                float r = 3.4f + (i % 3) * 1.1f;
+                units[i].OrderAttackMove(throne.Position + new Vector3(Mathf.Sin(a) * r, 0, Mathf.Cos(a) * r));
+            }
+        }
+
+        /// <summary>The Lord shouts or heals when it would make a difference.</summary>
+        void UseLordAbilities()
+        {
+            var lord = me.Lord;
+            if (lord == null) return;
+            var enemiesNear = LivingRivals.SelectMany(f => f.Units)
+                .Count(u => u.IsMilitary && Entity.FlatDistance(u.Position, lord.Position) < GameData.RallyRadius + 2f);
+            var friendsNear = me.Units.Where(u => u.IsMilitary && Entity.FlatDistance(u.Position, lord.Position) < GameData.SecondWindRadius).ToList();
+            if (enemiesNear >= 3 && friendsNear.Count >= 3) lord.UseRallyCry();
+            if (friendsNear.Count(u => u.Health < u.MaxHealth * 0.5f) >= 3 || lord.Health < lord.MaxHealth * 0.35f) lord.UseSecondWind();
         }
 
         /// <summary>The units that go on the attack (on Hard, some stay home as guards).</summary>

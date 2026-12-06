@@ -52,7 +52,21 @@ You can swap in your own 3D models at any time (see "Using your own 3D models" b
   | Hard | about 3 minutes | 125% | Keeps home guards, peasants defend, focus fire |
 
   The second house waits a minute longer before its first attack.
-- **Counters**: spearmen deal 50% extra damage to knights.
+- **Counters**: spearmen deal 50% extra damage to knights (and Lords).
+- **The Throne**: a stone throne on a plaza in the middle of every map. Move soldiers into its ring
+  (with no enemy soldiers there) to capture it in about 12 seconds. While you hold it you earn
+  2 gold a second, and if you hold it for **3 minutes** without losing it you win outright, even if your
+  rivals still stand. Enemies standing in the ring pause the clock and pull your banner down. The bar under
+  the top bar shows who holds it. The AI goes for it too, and drops everything to stop a rival who is close to winning.
+- **Lords**: each house can train one Lord at its Keep (250 gold, 60 food, hotkey **C**). A strong mounted hero with two abilities:
+  | Ability | Key | Effect | Cooldown |
+  |---|---|---|---|
+  | Rally Cry | **Q** | Soldiers within 10 m deal 30% more damage and move 20% faster for 10 s | 40 s |
+  | Second Wind | **E** | Your units within 8 m recover 35% of their health | 50 s |
+  If your Lord falls, you can train a new one. AI Lords use their abilities in battle.
+- **Walls and gates** (built by peasants): a Wall (25 wood, **T**) or Gate (30 gold, 60 wood, **G**) is a 4 m piece that snaps
+  end to end with the next one. Press **R** while placing to turn it. Hold **Shift** to keep placing. Gates swing open for
+  your own units and stay shut for everyone else, so enemies have to break through.
 - **Sound and music**: every sound effect and the looping medieval theme are synthesised in code
   (no audio files), including sword clashes, arrows, chopping, mining, hammering, horns and fanfares.
   Press **M** to toggle the music.
@@ -61,11 +75,11 @@ You can swap in your own 3D models at any time (see "Using your own 3D models" b
   what's under the mouse, order markers shrink away, and a flag marks your rally point.
 - **Main menu**: pick your house (Ardent, Morvane or Thornwick), the map, one or two rivals, and the difficulty.
   The houses you don't pick become your rivals.
-- **Two maps**: *Three Crowns* (open fields, contested gold in the middle) and *Riverlands* (two rivers cross
-  in a central lake and split the map into four quarters; armies must cross at the four bridges).
+- **Two maps**: *Three Crowns* (open fields, contested gold in the middle) and *Riverlands* (two rivers split
+  the map into four quarters; armies must cross at the four bridges or the Throne's plaza in the middle).
 - **Pause menu**: press **P** (or **Esc** with nothing selected) to freeze the game, change the volume,
   restart, go back to the main menu or quit.
-- **Win / lose**: a house is defeated when it has no buildings left. Destroy every rival to win. The end screen
+- **Win / lose**: a house is defeated when it has no buildings left. Destroy every rival, or hold the Throne for 3 minutes, to win. The end screen
   shows each house's stats (units trained and lost, kills, buildings lost, resources gathered).
   Press **R** or click Play again for a rematch with the same settings.
 
@@ -97,7 +111,7 @@ Tip: in the Game view, set **Play Maximized** (or pick a large resolution) so th
 | Move / attack / gather / help build | Right-click the ground, an enemy, a resource or your unfinished building |
 | Attack-move (fight anything on the way) | Select soldiers, press **F**, then left-click the map |
 | Select your whole army | **H** |
-| Build (with peasants selected) | Buttons at the bottom, or **V** Farm, **Z** Barracks, **X** Stable, **C** Watchtower, **B** Blacksmith |
+| Build (with peasants selected) | Buttons at the bottom, or **V** Farm, **Z** Barracks, **X** Stable, **C** Watchtower, **B** Blacksmith, **T** Wall, **G** Gate |
 | Train or research (with a building selected) | Buttons at the bottom, or **Z** / **X** / **C** |
 | Farm for food | Select peasants and right-click your finished Farm |
 | Set a rally point | Select a Barracks/Stable/Keep and right-click the ground |
@@ -109,6 +123,8 @@ Tip: in the Game view, set **Play Maximized** (or pick a large resolution) so th
 | Cancel / deselect | **Esc** or right-click |
 | Pause menu (resume, restart, main menu, volume, quit) | **P**, or **Esc** with nothing selected |
 | Place several buildings | Hold **Shift** while placing |
+| Turn a wall or gate while placing | **R** |
+| Lord abilities (Lord selected) | **Q** Rally Cry, **E** Second Wind |
 
 **A good first game:** your 4 peasants start working automatically. Train 3–4 more peasants
 from the Keep, build two Farms and put two peasants on each, then build a Barracks and a Watchtower.
@@ -128,7 +144,8 @@ Assets/
       GameBootstrap.cs   Builds the map, bases, camera and managers at start
       GameManager.cs     Holds both houses, checks victory, restart, shared helpers
       GameSettings.cs    Menu choices (house, map, rivals, difficulty) and the AI's difficulty knobs
-      Water.cs           Rivers, lakes and bridges (Riverlands map)
+      Water.cs           Rivers and bridges (Riverlands map)
+      Throne.cs          The capture point in the middle of the map
       GameData.cs        ALL the numbers: unit/building stats and costs (balance here!)
       Faction.cs         A house: its gold, wood, units and buildings
       GameInput.cs       Keyboard/mouse wrapper (works with either Unity input system)

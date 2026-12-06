@@ -80,6 +80,7 @@ namespace Crownfall
 
             DrawTopBar(gm);
             if (gm.IsPaused) return; // the pause menu covers the rest
+            DrawThroneBar();
             DrawBottomPanel(gm, pc);
             DrawHelp(pc);
 
@@ -149,6 +150,8 @@ namespace Crownfall
                     text += $"\nAttack: {u.Damage:0.#}   Range: {u.Range:0.#}   Speed: {u.Stats.Speed}";
                     text += $"\nOrder: {u.Order}";
                     if (u.CarryAmount > 0) text += $"   Carrying {u.CarryAmount} {u.CarryType}";
+                    if (u.IsRallied) text += "   <color=#ffd34d>Rallied!</color>";
+                    if (u.Type == UnitType.Lord) text += "\n<size=12>Q Rally Cry: nearby soldiers deal 30% more damage and move faster for 10s.\nE Second Wind: nearby units recover 35% of their health.</size>";
                 }
                 else if (e is Building b)
                 {
@@ -234,11 +237,45 @@ namespace Crownfall
             {
                 if (Button(pc.AttackMoveArmed ? "Click the map..." : "Attack-move (F)", !pc.AttackMoveArmed)) pc.ArmAttackMove();
             }
+
+            var lord = pc.SelectedLord;
+            if (lord != null)
+            {
+                float q = lord.RallyCooldownLeft, e = lord.SecondWindCooldownLeft;
+                if (Button(q > 0 ? $"Rally Cry\n<size=11>ready in {Mathf.CeilToInt(q)}s</size>" : "<b>Rally Cry (Q)</b>\n<size=11>+30% damage, faster</size>", q <= 0))
+                    pc.UseLordAbility(rally: true);
+                if (Button(e > 0 ? $"Second Wind\n<size=11>ready in {Mathf.CeilToInt(e)}s</size>" : "<b>Second Wind (E)</b>\n<size=11>heal nearby units</size>", e <= 0))
+                    pc.UseLordAbility(rally: false);
+            }
+        }
+
+        /// <summary>Who holds the Throne, and how long until they win. Sits just under the top bar.</summary>
+        void DrawThroneBar()
+        {
+            var throne = Throne.Instance;
+            if (throne == null) return;
+            var r = new Rect(W * 0.5f - 230, TopBarHeight + 6, 460, 30);
+            Box(r, new Color(0, 0, 0, 0.55f));
+
+            // Fill: capture progress, or how close the holder is to winning.
+            float fill; Color c;
+            if (throne.Owner != null && throne.Capturer == null)
+            {
+                fill = throne.HoldTime / GameData.ThroneHoldToWin;
+                c = throne.Owner.Color;
+            }
+            else
+            {
+                fill = throne.Progress;
+                c = throne.Owner != null ? throne.Owner.Color : throne.Capturer != null ? throne.Capturer.Color : Color.gray;
+            }
+            Box(new Rect(r.x + 3, r.y + 3, (r.width - 6) * Mathf.Clamp01(fill), r.height - 6), new Color(c.r, c.g, c.b, 0.75f));
+            GUI.Label(r, $"<b>{throne.StatusText()}</b>", new GUIStyle(smallLabel) { alignment = TextAnchor.MiddleCenter, wordWrap = false, fontSize = 13 });
         }
 
         void DrawHelp(PlayerController pc)
         {
-            var r = new Rect(W - 300, TopBarHeight + 6, 292, 200);
+            var r = new Rect(W - 300, TopBarHeight + 6, 292, 232);
             Box(r, new Color(0, 0, 0, 0.45f));
             GUI.Label(new Rect(r.x + 8, r.y + 4, r.width - 16, r.height - 8),
                 "<b>Controls</b>\n" +
@@ -249,9 +286,11 @@ namespace Crownfall
                 "Scroll: zoom    Space: go to your Keep\n" +
                 "F: attack-move    H: select whole army\n" +
                 "M: music on/off   P: pause\n" +
-                "Z X C V B: build, train, research (see buttons)\n" +
+                "Z X C V B T G: build, train, research (see buttons)\n" +
+                "R while placing a wall or gate: turn it\n" +
+                "Q / E with your Lord selected: abilities\n" +
                 "Minimap: left-click to look, right-click to move\n" +
-                "Goal: destroy every enemy building.", smallLabel);
+                "Goal: destroy every enemy building, or hold the Throne.", smallLabel);
         }
 
         /// <summary>The victory / defeat screen, with a table of how every house did.</summary>
@@ -267,7 +306,9 @@ namespace Crownfall
             GUI.Label(new Rect(panel.x, panel.y + 14, panel.width, 60),
                 won ? "<color=#ffd34d>VICTORY</color>" : "<color=#ff5555>DEFEAT</color>", bigLabel);
             GUI.Label(new Rect(panel.x, panel.y + 74, panel.width, 26),
-                won ? "Every rival house has fallen. The throne is yours."
+                gm.WonByThrone
+                    ? (won ? "You held the Throne. The realm bows to you." : $"{gm.Winner.Name} held the Throne and rules the realm.")
+                    : won ? "Every rival house has fallen. The throne is yours."
                     : gm.Winner != null ? $"{gm.Winner.Name} will take the throne." : "Your house has fallen.",
                 MenuUI.Center);
             int t = Mathf.FloorToInt(gm.GameTime);
@@ -312,7 +353,7 @@ namespace Crownfall
                             || (e is Building b && !b.IsComplete);
                 if (!show) continue;
 
-                float height = building ? ((Building)e).Stats.ModelHeight * ((Building)e).BuildProgress01Visual + 0.8f : (e is Unit un && un.Type == UnitType.Knight ? 2.9f : 2.5f);
+                float height = building ? ((Building)e).Stats.ModelHeight * ((Building)e).BuildProgress01Visual + 0.8f : (e is Unit un && un.IsMounted ? 2.9f : 2.5f);
                 Vector3 sp = cam.WorldToScreenPoint(e.Position + Vector3.up * height);
                 if (sp.z <= 0) continue;
                 float w = building ? 70f : 34f, h = 5f;
