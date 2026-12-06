@@ -1,0 +1,282 @@
+using System.Linq;
+using UnityEngine;
+
+namespace Crownfall
+{
+    /// <summary>
+    /// The on-screen interface, drawn with Unity's simple immediate-mode GUI (OnGUI).
+    /// Top bar: resources. Bottom panel: what is selected and its buttons.
+    /// Also health bars, the drag box, messages and the victory/defeat screen.
+    /// </summary>
+    public class HUD : MonoBehaviour
+    {
+        public static HUD Instance { get; private set; }
+
+        const float TopBarHeight = 34f;
+        const float PanelHeight = 150f;
+        const float ReferenceHeight = 900f; // the UI is laid out for this screen height, then scaled
+
+        static string flashText;
+        static float flashUntil;
+
+        Texture2D white;
+        GUIStyle label, bigLabel, smallLabel, button;
+        float scale = 1f;
+
+        void Awake()
+        {
+            Instance = this;
+            white = Texture2D.whiteTexture;
+        }
+
+        void OnDestroy() { if (Instance == this) Instance = null; }
+
+        /// <summary>Show a short message in the middle of the screen (e.g. "Not enough resources").</summary>
+        public static void Flash(string text)
+        {
+            flashText = text;
+            flashUntil = Time.unscaledTime + 2f;
+        }
+
+        float W => Screen.width / scale;
+        float H => Screen.height / scale;
+
+        /// <summary>True when the mouse is over the HUD, so clicks there don't also hit the world.</summary>
+        public bool IsPointerOverHUD(Vector2 screenPos)
+        {
+            float s = Mathf.Clamp(Screen.height / ReferenceHeight, 0.75f, 2.5f);
+            float guiY = (Screen.height - screenPos.y) / s;
+            return guiY < TopBarHeight || guiY > Screen.height / s - PanelHeight;
+        }
+
+        void EnsureStyles()
+        {
+            if (label != null) return;
+            label = new GUIStyle(GUI.skin.label) { fontSize = 15, richText = true };
+            label.normal.textColor = Color.white;
+            smallLabel = new GUIStyle(label) { fontSize = 12, wordWrap = true };
+            bigLabel = new GUIStyle(label) { fontSize = 44, alignment = TextAnchor.MiddleCenter, fontStyle = FontStyle.Bold };
+            button = new GUIStyle(GUI.skin.button) { fontSize = 13, wordWrap = true, richText = true };
+        }
+
+        void OnGUI()
+        {
+            var gm = GameManager.Instance;
+            var pc = PlayerController.Instance;
+            if (gm == null || pc == null) return;
+            EnsureStyles();
+
+            // 1) World-space overlays in raw screen pixels
+            GUI.matrix = Matrix4x4.identity;
+            DrawHealthBars(pc);
+            if (pc.DragIsBigEnough) DrawDragBox(pc.DragRect);
+
+            // 2) Panels, scaled for the screen size
+            scale = Mathf.Clamp(Screen.height / ReferenceHeight, 0.75f, 2.5f);
+            GUI.matrix = Matrix4x4.Scale(new Vector3(scale, scale, 1f));
+
+            DrawTopBar(gm);
+            DrawBottomPanel(gm, pc);
+            DrawHelp(pc);
+
+            if (flashText != null && Time.unscaledTime < flashUntil)
+            {
+                var r = new Rect(W * 0.5f - 200, H - PanelHeight - 50, 400, 32);
+                Box(r, new Color(0, 0, 0, 0.6f));
+                GUI.Label(r, $"<color=#ffd966>{flashText}</color>", new GUIStyle(label) { alignment = TextAnchor.MiddleCenter });
+            }
+
+            if (gm.IsGameOver) DrawGameOver(gm);
+        }
+
+        // ---------- Pieces ----------
+
+        void DrawTopBar(GameManager gm)
+        {
+            var me = gm.Player;
+            Box(new Rect(0, 0, W, TopBarHeight), new Color(0.1f, 0.08f, 0.06f, 0.85f));
+            int t = Mathf.FloorToInt(gm.GameTime);
+            GUI.Label(new Rect(12, 7, 900, 24),
+                $"<b>{me.Name}</b>     <color=#ffd34d>Gold: {me.Gold}</color>     <color=#c8915a>Wood: {me.Wood}</color>     " +
+                $"Population: {me.Population}/{GameData.PopulationCap}     Time: {t / 60}:{t % 60:00}", label);
+            GUI.Label(new Rect(W - 330, 7, 320, 24), $"<color=#ff8080>Enemy: {gm.Enemy.Name}</color>",
+                new GUIStyle(label) { alignment = TextAnchor.UpperRight });
+        }
+
+        void DrawBottomPanel(GameManager gm, PlayerController pc)
+        {
+            var panel = new Rect(0, H - PanelHeight, W, PanelHeight);
+            Box(panel, new Color(0.1f, 0.08f, 0.06f, 0.85f));
+            var info = new Rect(14, panel.y + 10, 380, PanelHeight - 20);
+            var buttons = new Rect(420, panel.y + 12, W - 440, PanelHeight - 24);
+
+            if (pc.PlacingType.HasValue)
+            {
+                var st = GameData.Buildings[pc.PlacingType.Value];
+                GUI.Label(info, $"<b>Placing {st.Name}</b>\nLeft-click to place, right-click or Esc to cancel.\nHold Shift to place several.", label);
+                return;
+            }
+
+            if (pc.SelectedResource != null)
+            {
+                var r = pc.SelectedResource;
+                GUI.Label(info, $"<b>{r.DisplayName}</b>\nRemaining: {r.Amount} {r.Type}\n\nSelect peasants and right-click it to harvest.", label);
+                return;
+            }
+
+            if (pc.Selected.Count == 0)
+            {
+                GUI.Label(info, "Nothing selected.\nLeft-click a unit or building, or drag a box around your units.", label);
+                return;
+            }
+
+            if (pc.Selected.Count == 1)
+            {
+                var e = pc.Selected[0];
+                string owner = e.Faction == gm.Player ? "Yours" : $"<color=#ff8080>{e.Faction.Name}</color>";
+                string text = $"<b>{e.DisplayName}</b>   ({owner})\nHealth: {Mathf.CeilToInt(e.Health)} / {e.MaxHealth}";
+                if (e is Unit u)
+                {
+                    text += $"\nAttack: {u.Stats.Damage}   Range: {u.Stats.Range}   Speed: {u.Stats.Speed}";
+                    text += $"\nOrder: {u.Order}";
+                    if (u.CarryAmount > 0) text += $"   Carrying {u.CarryAmount} {u.CarryType}";
+                }
+                else if (e is Building b)
+                {
+                    if (!b.IsComplete) text += $"\nConstruction: {Mathf.RoundToInt(b.BuildProgress01 * 100)}%  (right-click it with peasants to help)";
+                    else if (b.QueueCount > 0)
+                        text += $"\nTraining {GameData.Units[b.Queue[0]].Name}: {Mathf.RoundToInt(b.TrainProgress01 * 100)}%" +
+                                $"\nQueue: {string.Join(", ", b.Queue.Select(q => GameData.Units[q].Name))}";
+                    if (b.Stats.IsDropOff) text += "\nPeasants drop off gold and wood here.";
+                }
+                GUI.Label(info, text, label);
+            }
+            else
+            {
+                var groups = pc.Selected.OfType<Unit>().GroupBy(u => u.Stats.Name).Select(g => $"{g.Count()} {g.Key}");
+                GUI.Label(info, $"<b>{pc.Selected.Count} units selected</b>\n{string.Join(", ", groups)}", label);
+            }
+
+            DrawActionButtons(gm, pc, buttons);
+        }
+
+        void DrawActionButtons(GameManager gm, PlayerController pc, Rect area)
+        {
+            const float bw = 130, bh = 56, gap = 8;
+            float x = area.x;
+            var me = gm.Player;
+
+            bool Button(string text, bool enabled)
+            {
+                var r = new Rect(x, area.y, bw, bh);
+                x += bw + gap;
+                bool prev = GUI.enabled;
+                GUI.enabled = enabled;
+                bool clicked = GUI.Button(r, text, button);
+                GUI.enabled = prev;
+                return clicked;
+            }
+
+            if (pc.HasPeasantsSelected)
+            {
+                foreach (var t in GameData.Buildable)
+                {
+                    var st = GameData.Buildings[t];
+                    bool reqOk = !st.Requires.HasValue || me.HasCompleted(st.Requires.Value);
+                    string req = reqOk ? "" : $"\n<color=#ff9999>needs {GameData.Buildings[st.Requires.Value].Name}</color>";
+                    if (Button($"Build {st.Name} ({st.Hotkey})\n{st.CostGold}g {st.CostWood}w{req}", reqOk))
+                        pc.StartPlacement(t);
+                }
+            }
+
+            var building = pc.SelectedOwnBuilding;
+            if (building != null && building.IsComplete)
+            {
+                foreach (var t in building.Stats.Trains)
+                {
+                    var st = GameData.Units[t];
+                    if (Button($"Train {st.Name} ({st.Hotkey})\n{st.CostGold}g {st.CostWood}w", true))
+                        pc.TrainFromSelected(t);
+                }
+                if (building.QueueCount > 0 && Button("Cancel last\n(refund)", true)) building.CancelLast();
+                if (building.Stats.Trains.Length > 0)
+                    GUI.Label(new Rect(area.x, area.y + bh + 8, 500, 40), "Right-click the ground to set a rally point.", smallLabel);
+            }
+
+            if (pc.HasMilitarySelected)
+            {
+                if (Button(pc.AttackMoveArmed ? "Click the map..." : "Attack-move (F)", !pc.AttackMoveArmed)) pc.ArmAttackMove();
+            }
+        }
+
+        void DrawHelp(PlayerController pc)
+        {
+            var r = new Rect(W - 300, TopBarHeight + 6, 292, 168);
+            Box(r, new Color(0, 0, 0, 0.45f));
+            GUI.Label(new Rect(r.x + 8, r.y + 4, r.width - 16, r.height - 8),
+                "<b>Controls</b>\n" +
+                "Left-click / drag: select\n" +
+                "Right-click: move, attack, gather, build\n" +
+                "Shift + click: add to selection\n" +
+                "WASD / arrows / screen edge: move camera\n" +
+                "Scroll: zoom    Space: go to your Keep\n" +
+                "F: attack-move    H: select whole army\n" +
+                "Z / X / C: build or train (see buttons)\n" +
+                "Goal: destroy every enemy building.", smallLabel);
+        }
+
+        void DrawGameOver(GameManager gm)
+        {
+            Box(new Rect(0, 0, W, H), new Color(0, 0, 0, 0.55f));
+            bool won = gm.Winner == gm.Player;
+            GUI.Label(new Rect(0, H * 0.5f - 60, W, 60), won ? "<color=#ffd34d>VICTORY</color>" : "<color=#ff5555>DEFEAT</color>", bigLabel);
+            GUI.Label(new Rect(0, H * 0.5f + 5, W, 30),
+                won ? $"{gm.Enemy.Name} has fallen. The throne is yours." : $"{gm.Enemy.Name} has taken the throne.",
+                new GUIStyle(label) { alignment = TextAnchor.MiddleCenter });
+            GUI.Label(new Rect(0, H * 0.5f + 40, W, 30), "Press R to play again", new GUIStyle(label) { alignment = TextAnchor.MiddleCenter });
+        }
+
+        void DrawHealthBars(PlayerController pc)
+        {
+            var cam = Camera.main;
+            if (cam == null) return;
+            foreach (var e in Entity.All)
+            {
+                if (e == null || !e.IsAlive) continue;
+                bool building = e is Building;
+                bool show = pc.Selected.Contains(e) || Time.time - e.LastDamagedTime < 4f
+                            || (e is Building b && !b.IsComplete);
+                if (!show) continue;
+
+                float height = building ? ((Building)e).Stats.Size.y + 1.2f : 2.6f;
+                Vector3 sp = cam.WorldToScreenPoint(e.Position + Vector3.up * height);
+                if (sp.z <= 0) continue;
+                float w = building ? 70f : 34f, h = 5f;
+                var r = new Rect(sp.x - w * 0.5f, Screen.height - sp.y, w, h);
+                float pct = Mathf.Clamp01(e.Health / e.MaxHealth);
+                Box(r, Color.black);
+                var fill = e.Faction.IsPlayer ? Color.Lerp(Color.red, Color.green, pct) : new Color(0.9f, 0.2f, 0.2f);
+                Box(new Rect(r.x + 1, r.y + 1, (w - 2) * pct, h - 2), fill);
+            }
+        }
+
+        void DrawDragBox(Rect screenRect)
+        {
+            // Mouse coordinates start at the bottom of the screen; GUI coordinates start at the top.
+            var r = new Rect(screenRect.x, Screen.height - screenRect.yMax, screenRect.width, screenRect.height);
+            Box(r, new Color(0.3f, 1f, 0.3f, 0.15f));
+            Box(new Rect(r.x, r.y, r.width, 1), Color.green);
+            Box(new Rect(r.x, r.yMax - 1, r.width, 1), Color.green);
+            Box(new Rect(r.x, r.y, 1, r.height), Color.green);
+            Box(new Rect(r.xMax - 1, r.y, 1, r.height), Color.green);
+        }
+
+        void Box(Rect r, Color c)
+        {
+            var prev = GUI.color;
+            GUI.color = c;
+            GUI.DrawTexture(r, white);
+            GUI.color = prev;
+        }
+    }
+}
