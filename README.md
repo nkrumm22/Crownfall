@@ -14,7 +14,7 @@ You can swap in your own 3D models at any time (see "Using your own 3D models" b
 
 ## What's in the prototype
 
-- **One map** with three bases, gold mines (some contested in the middle) and forests.
+- **Two maps** with three bases, gold mines (some contested in the middle) and forests.
 - **4 unit types**
   | Unit | Trained at | Cost | Notes |
   |---|---|---|---|
@@ -59,7 +59,15 @@ You can swap in your own 3D models at any time (see "Using your own 3D models" b
 - **Game feel**: sparks and wood chips on hits, units flinch when struck and topple over when they die,
   buildings crumble into rubble with a cloud of dust, rings pop under selected units, a faint ring shows
   what's under the mouse, order markers shrink away, and a flag marks your rally point.
-- **Win / lose**: a house is defeated when it has no buildings left. Destroy both rivals to win. Press **R** to play again.
+- **Main menu**: pick your house (Ardent, Morvane or Thornwick), the map, one or two rivals, and the difficulty.
+  The houses you don't pick become your rivals.
+- **Two maps**: *Three Crowns* (open fields, contested gold in the middle) and *Riverlands* (two rivers cross
+  in a central lake and split the map into four quarters; armies must cross at the four bridges).
+- **Pause menu**: press **P** (or **Esc** with nothing selected) to freeze the game, change the volume,
+  restart, go back to the main menu or quit.
+- **Win / lose**: a house is defeated when it has no buildings left. Destroy every rival to win. The end screen
+  shows each house's stats (units trained and lost, kills, buildings lost, resources gathered).
+  Press **R** or click Play again for a rematch with the same settings.
 
 ## How to open and play it
 
@@ -99,6 +107,7 @@ Tip: in the Game view, set **Play Maximized** (or pick a large resolution) so th
 | Look somewhere / send units far away | Left-click / right-click the minimap |
 | Jump to your Keep | **Space** |
 | Cancel / deselect | **Esc** or right-click |
+| Pause menu (resume, restart, main menu, volume, quit) | **P**, or **Esc** with nothing selected |
 | Place several buildings | Hold **Shift** while placing |
 
 **A good first game:** your 4 peasants start working automatically. Train 3–4 more peasants
@@ -118,6 +127,8 @@ Assets/
     Core/
       GameBootstrap.cs   Builds the map, bases, camera and managers at start
       GameManager.cs     Holds both houses, checks victory, restart, shared helpers
+      GameSettings.cs    Menu choices (house, map, rivals, difficulty) and the AI's difficulty knobs
+      Water.cs           Rivers, lakes and bridges (Riverlands map)
       GameData.cs        ALL the numbers: unit/building stats and costs (balance here!)
       Faction.cs         A house: its gold, wood, units and buildings
       GameInput.cs       Keyboard/mouse wrapper (works with either Unity input system)
@@ -147,6 +158,9 @@ Assets/
     UI/
       HUD.cs             Resource bar, selection panel, buttons, health bars, end screen
       Minimap.cs         The minimap
+      MenuUI.cs          Shared look for the menus (fonts, panels, buttons, volume sliders)
+      MainMenu.cs        The title screen
+      PauseMenu.cs       The pause menu
     AI/
       EnemyAI.cs         The computer opponent
   Editor/
@@ -156,10 +170,9 @@ Assets/
 ### Easy things to try changing
 
 - **Balance**: edit the numbers in `GameData.cs` (health, damage, cost, training time).
-- **AI difficulty**: change `Difficulty.Normal` in `GameSettings.cs`, or tweak the numbers for each
-  level in `AIProfile.For` in the same file.
-- **Map layout**: `CreateBase` and `CreateMiddle` in `GameBootstrap.cs`.
-- **House names and colours**: `GameManager.Awake`.
+- **AI difficulty**: tweak the numbers for each level in `AIProfile.For` in `GameSettings.cs`.
+- **Map layout**: `CreateBase`, `CreateMiddle` (Three Crowns) and `CreateRiverlands` in `GameBootstrap.cs`.
+- **House names, mottos and colours**: the `Houses` table in `GameSettings.cs`.
 - **Upgrades**: the `Upgrades` table in `GameData.cs`.
 
 ## Using your own 3D models

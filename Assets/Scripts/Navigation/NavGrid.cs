@@ -11,7 +11,7 @@ namespace Crownfall
     public static class NavGrid
     {
         public const float CellSize = 1f;
-        const int MaxExpansions = 12000; // safety limit so one search can't freeze the game
+        const int MaxExpansions = 20000; // safety limit so one search can't freeze the game (rivers make long detours)
 
         static int size;
         static float origin;

@@ -1,13 +1,58 @@
+using UnityEngine;
+
 namespace Crownfall
 {
     public enum Difficulty { Easy, Normal, Hard }
+    public enum MapId { ThreeCrowns, Riverlands }
+
+    /// <summary>One of the noble houses you can play.</summary>
+    public struct HouseInfo
+    {
+        public string Name, Motto;
+        public Color Color;
+        public HouseInfo(string name, string motto, Color color) { Name = name; Motto = motto; Color = color; }
+    }
 
     /// <summary>
-    /// Choices made before a game starts. They live in static fields so they survive restarts.
+    /// Choices made on the main menu. They live in static fields so they survive restarts.
     /// </summary>
     public static class GameSettings
     {
+        public static readonly HouseInfo[] Houses =
+        {
+            new HouseInfo("House Ardent",    "\"The flame endures.\"",       new Color(0.2f, 0.45f, 0.95f)),
+            new HouseInfo("House Morvane",   "\"Steel before sorrow.\"",     new Color(0.85f, 0.15f, 0.15f)),
+            new HouseInfo("House Thornwick", "\"We grow where we are cut.\"", new Color(0.6f, 0.3f, 0.8f)),
+        };
+
+        public static readonly string[] MapNames = { "Three Crowns", "Riverlands" };
+        public static readonly string[] MapBlurbs =
+        {
+            "Open fields with contested gold mines in the middle.",
+            "Two rivers split the land. Armies must cross at the bridges.",
+        };
+
         public static Difficulty Difficulty = Difficulty.Normal;
+        public static int PlayerHouse = 0;   // index into Houses
+        public static MapId Map = MapId.ThreeCrowns;
+        public static int RivalCount = 2;    // 1 or 2
+        /// <summary>True: show the main menu instead of starting a game.</summary>
+        public static bool ShowMenu = true;
+
+        /// <summary>The rival houses: every house except the player's, in order.</summary>
+        public static HouseInfo[] RivalHouses()
+        {
+            var list = new System.Collections.Generic.List<HouseInfo>();
+            for (int i = 0; i < Houses.Length; i++) if (i != PlayerHouse) list.Add(Houses[i]);
+            return list.GetRange(0, Mathf.Clamp(RivalCount, 1, list.Count)).ToArray();
+        }
+
+        /// <summary>Reset when Play is pressed, even if Unity's "domain reload" is turned off.</summary>
+        [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
+        static void ResetOnPlay()
+        {
+            Difficulty = Difficulty.Normal; PlayerHouse = 0; Map = MapId.ThreeCrowns; RivalCount = 2; ShowMenu = true;
+        }
     }
 
     /// <summary>How a computer house plays at each difficulty. All the AI's knobs live here.</summary>
