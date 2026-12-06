@@ -6,8 +6,10 @@ Two rival noble houses fight over an empty throne. You lead **House Ardent** (bl
 against the computer-controlled **House Morvane** (red). Gather gold and wood, raise
 buildings, train an army, and destroy every enemy building to win.
 
-All art is placeholder: units and buildings are built from Unity's basic shapes
-(cubes, capsules, cylinders), so you can swap in real models later.
+All art is original low-poly models generated in code (castles with towers and banners,
+timber barracks, stables, pine and oak trees, rocky gold mines, and soldiers with shields,
+spears, bows and horses in their house colours). Units have simple walk and attack animations.
+You can swap in your own 3D models at any time (see "Using your own 3D models" below).
 
 ## What's in the prototype
 
@@ -96,6 +98,10 @@ Assets/
       NavGrid.cs         The walkable/blocked grid and A* pathfinding
     Visibility/
       FogOfWar.cs        Which parts of the map you can see, and hiding enemies in the fog
+    Visuals/
+      LowPoly.cs         Makes flat-shaded meshes (boxes, prisms, cones, roofs, rocks) and shared materials
+      Models.cs          Builds every unit, building, tree and gold mine model
+      UnitAnimator.cs    Walk and attack animations
     Player/
       PlayerController.cs  Selection, right-click orders, building placement, hotkeys
       RTSCameraController.cs  The top-down camera
@@ -116,6 +122,22 @@ Assets/
 - **Map layout**: `CreateBase` and `CreateMiddle` in `GameBootstrap.cs`.
 - **House names and colours**: `GameManager.Awake`.
 
+## Using your own 3D models
+
+You can replace any built-in model with a real one, for example from a free low-poly pack
+(Kenney's CC0 kits at <https://kenney.nl/assets> or the Unity Asset Store):
+
+1. Import the model into Unity and make a prefab from it.
+2. Name the prefab exactly one of: `Peasant`, `Spearman`, `Archer`, `Knight`, `Keep`, `Barracks`,
+   `Stable`, `Watchtower`, `GoldMine`, `Tree`.
+3. Put it in the folder `Assets/Resources/CrownfallModels/` (create the folders if needed).
+4. Press Play. The game uses your prefab instead of the built-in model.
+
+Tips: the prefab's origin should sit on the ground at its centre, facing +Z. Size it to match the
+footprint in `GameData.cs` (for example the Keep is 6 x 6 metres). Any material with `TeamColor`
+in its name is painted in the owner's house colour. Custom unit models don't get the built-in
+walk animation.
+
 ## Known limits (it's a prototype)
 
 - Pathfinding is grid-based and units only avoid each other locally, so big armies in tight gaps
@@ -127,6 +149,5 @@ Assets/
 
 ## Ideas for next steps
 
-1. Real 3D models and animations (the Unity Asset Store has free medieval packs).
-2. More units (siege engines), upgrades, and a population/farm system.
-3. A main menu and difficulty settings.
+1. More units (siege engines), upgrades, and a population/farm system.
+2. A main menu and difficulty settings.
