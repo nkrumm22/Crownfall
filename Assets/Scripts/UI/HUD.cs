@@ -102,7 +102,7 @@ namespace Crownfall
             GUI.Label(new Rect(12, 7, 900, 24),
                 $"<b>{me.Name}</b>     <color=#ffd34d>Gold: {me.Gold}</color>     <color=#c8915a>Wood: {me.Wood}</color>     " +
                 $"<color=#e8d27a>Food: {me.Food}</color>     " +
-                $"Population: {me.Population}/{GameData.PopulationCap}     Time: {t / 60}:{t % 60:00}", label);
+                $"Population: {me.Population}/{GameData.PopulationCap}     Time: {t / 60}:{t % 60:00}     AI: {GameSettings.Difficulty}", label);
             var rivals = gm.Rivals.Select(r =>
                 $"<color=#{ColorUtility.ToHtmlStringRGB(Color.Lerp(r.Color, Color.white, 0.35f))}>{(r.Defeated ? "<i>" + r.Name + " (fallen)</i>" : r.Name)}</color>");
             GUI.Label(new Rect(W - 520, 7, 510, 24), "Rivals: " + string.Join("   ", rivals),

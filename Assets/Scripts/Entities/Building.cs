@@ -259,6 +259,7 @@ namespace Crownfall
             if (dir.sqrMagnitude < 0.01f) dir = Vector3.forward;
             dir.Normalize();
             var unit = Unit.Create(type, Faction, Position + dir * (Radius + 1.2f));
+            Faction.UnitsTrained++;
             if (Faction.IsPlayer) SoundManager.PlayUI(SoundId.UnitReady, 0.45f, 0.5f);
             if (RallyPoint.HasValue) unit.OrderMove(RallyPoint.Value);
             else if (unit.IsPeasant && GameManager.Instance != null)
