@@ -5,7 +5,7 @@ using UnityEngine.InputSystem;
 
 namespace Crownfall
 {
-    public enum GKey { W, A, S, D, Up, Down, Left, Right, Shift, Ctrl, Escape, Z, X, C, F, H, Delete, R, Space }
+    public enum GKey { W, A, S, D, Up, Down, Left, Right, Shift, Ctrl, Escape, Z, X, C, V, B, F, H, Delete, R, Space }
 
     /// <summary>
     /// Small wrapper so the game works whichever input backend the Unity project uses
@@ -32,6 +32,8 @@ namespace Crownfall
                 case GKey.Z: return Key.Z;
                 case GKey.X: return Key.X;
                 case GKey.C: return Key.C;
+                case GKey.V: return Key.V;
+                case GKey.B: return Key.B;
                 case GKey.F: return Key.F;
                 case GKey.H: return Key.H;
                 case GKey.Delete: return Key.Delete;
@@ -79,6 +81,8 @@ namespace Crownfall
                 case GKey.Z: return KeyCode.Z;
                 case GKey.X: return KeyCode.X;
                 case GKey.C: return KeyCode.C;
+                case GKey.V: return KeyCode.V;
+                case GKey.B: return KeyCode.B;
                 case GKey.F: return KeyCode.F;
                 case GKey.H: return KeyCode.H;
                 case GKey.Delete: return KeyCode.Delete;

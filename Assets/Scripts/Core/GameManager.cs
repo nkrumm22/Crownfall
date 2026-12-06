@@ -10,7 +10,8 @@ namespace Crownfall
         public static GameManager Instance { get; private set; }
 
         public Faction Player { get; private set; }
-        public Faction Enemy { get; private set; }
+        /// <summary>The computer-controlled houses. Everyone fights everyone.</summary>
+        public readonly List<Faction> Rivals = new List<Faction>();
         public readonly List<Faction> Factions = new List<Faction>();
 
         public bool IsGameOver { get; private set; }
@@ -23,9 +24,10 @@ namespace Crownfall
         {
             Instance = this;
             Player = new Faction(0, "House Ardent", new Color(0.2f, 0.45f, 0.95f), true);
-            Enemy = new Faction(1, "House Morvane", new Color(0.85f, 0.15f, 0.15f), false);
+            Rivals.Add(new Faction(1, "House Morvane", new Color(0.85f, 0.15f, 0.15f), false));
+            Rivals.Add(new Faction(2, "House Thornwick", new Color(0.6f, 0.3f, 0.8f), false));
             Factions.Add(Player);
-            Factions.Add(Enemy);
+            Factions.AddRange(Rivals);
         }
 
         void OnDestroy()
@@ -48,12 +50,20 @@ namespace Crownfall
             // A house is defeated when it has no buildings left.
             foreach (var f in Factions)
             {
-                if (f.Buildings.Count == 0)
-                {
-                    IsGameOver = true;
-                    Winner = f == Player ? Enemy : Player;
-                    break;
-                }
+                if (f.Defeated || f.Buildings.Count > 0) continue;
+                f.Defeated = true;
+                if (!f.IsPlayer) HUD.Flash($"{f.Name} has fallen!");
+            }
+
+            if (Player.Defeated)
+            {
+                IsGameOver = true;
+                Winner = Rivals.Where(r => !r.Defeated).OrderByDescending(r => r.Buildings.Count).FirstOrDefault();
+            }
+            else if (Rivals.All(r => r.Defeated))
+            {
+                IsGameOver = true;
+                Winner = Player;
             }
         }
 

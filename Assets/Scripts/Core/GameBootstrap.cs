@@ -32,9 +32,9 @@ namespace Crownfall
             CreateLight();
 
             Vector3 playerKeep = new Vector3(-45, 0, -45);
-            Vector3 enemyKeep = new Vector3(45, 0, 45);
-            CreateBase(gm.Player, playerKeep, 1f);
-            CreateBase(gm.Enemy, enemyKeep, -1f);
+            CreateBase(gm.Player, playerKeep, new Vector2(1, 1));
+            CreateBase(gm.Rivals[0], new Vector3(45, 0, 45), new Vector2(-1, -1));
+            CreateBase(gm.Rivals[1], new Vector3(45, 0, -45), new Vector2(-1, 1));
             CreateMiddle();
             ScatterDecorations();
 
@@ -44,7 +44,8 @@ namespace Crownfall
             gameObject.AddComponent<FogOfWar>();
             gameObject.AddComponent<PlayerController>();
             gameObject.AddComponent<HUD>();
-            gameObject.AddComponent<EnemyAI>().Init(gm.Enemy, gm.Player);
+            foreach (var rival in gm.Rivals)
+                gameObject.AddComponent<EnemyAI>().Init(rival);
         }
 
         void CreateGround()
@@ -60,9 +61,6 @@ namespace Crownfall
             // Scenery is parented to the ground so it is cleaned up with it on restart.
             scenery = new GameObject("Scenery").transform;
             scenery.SetParent(ground.transform, true);
-            var earth = new Color(0.52f, 0.43f, 0.3f);
-            Models.GroundPatch(scenery, new Vector3(-45, 0, -45), 10f, earth);
-            Models.GroundPatch(scenery, new Vector3(45, 0, 45), 10f, earth);
         }
 
         Transform scenery;
@@ -74,8 +72,9 @@ namespace Crownfall
             for (int i = 0; i < 260; i++)
             {
                 var p = new Vector3(Random.Range(-half, half), 0, Random.Range(-half, half));
-                if (Vector3.Distance(p, new Vector3(-45, 0, -45)) < 11f) continue;
-                if (Vector3.Distance(p, new Vector3(45, 0, 45)) < 11f) continue;
+                bool nearBase = false;
+                foreach (var k in KeepSpots) if (Vector3.Distance(p, k) < 11f) nearBase = true;
+                if (nearBase) continue;
                 if (!NavGrid.IsWalkable(p)) continue;
                 Models.Decoration(scenery, p);
             }
@@ -119,44 +118,55 @@ namespace Crownfall
             return ctrl;
         }
 
-        /// <summary>A Keep, four peasants, a gold mine and two woods. "s" mirrors the layout for the other corner.</summary>
-        void CreateBase(Faction f, Vector3 keepPos, float s)
+        /// <summary>
+        /// A Keep, four peasants, a gold mine and two woods. "m" mirrors the layout so the
+        /// resources always sit on the side facing the middle of the map.
+        /// </summary>
+        void CreateBase(Faction f, Vector3 keepPos, Vector2 m)
         {
-            Building.Create(BuildingType.Keep, f, keepPos, complete: true);
+            Vector3 Off(float x, float z) => keepPos + new Vector3(x * m.x, 0, z * m.y);
 
-            ResourceNode.CreateGoldMine(keepPos + new Vector3(11f, 0, -2f) * s);
-            Forest(keepPos + new Vector3(-6f, 0, 12f) * s, 5, 4);
-            Forest(keepPos + new Vector3(-14f, 0, -2f) * s, 3, 6);
+            Building.Create(BuildingType.Keep, f, keepPos, complete: true);
+            Models.GroundPatch(scenery, keepPos, 10f, new Color(0.52f, 0.43f, 0.3f));
+
+            ResourceNode.CreateGoldMine(Off(11f, -2f));
+            Forest(Off(-6f, 12f), 5, 4);
+            Forest(Off(-14f, -2f), 3, 6);
 
             for (int i = 0; i < 4; i++)
             {
-                var p = keepPos + new Vector3(4.5f + i * 1.0f, 0, 4.5f) * s;
+                var p = Off(4.5f + i * 1.0f, 4.5f);
                 var u = Unit.Create(UnitType.Peasant, f, p);
                 // Start two on gold and two on wood.
-                var node = ResourceNode.FindNearest(i < 2 ? ResourceType.Gold : ResourceType.Wood, p, 40f);
+                var node = ResourceNode.FindNearest(i < 2 ? ResourceType.Gold : ResourceType.Wood, p, 40f, f);
                 if (node != null) u.OrderGather(node);
             }
         }
 
+        static readonly Vector3[] KeepSpots = { new Vector3(-45, 0, -45), new Vector3(45, 0, 45), new Vector3(45, 0, -45) };
+
         void CreateMiddle()
         {
-            // Two contested gold mines, plus woods scattered across the map.
+            // Contested gold mines between the houses, plus woods scattered across the map.
             ResourceNode.CreateGoldMine(new Vector3(-14, 0, 16), 4000);
             ResourceNode.CreateGoldMine(new Vector3(14, 0, -16), 4000);
+            ResourceNode.CreateGoldMine(new Vector3(22, 0, 8), 4000);
+            ResourceNode.CreateGoldMine(new Vector3(-40, 0, 40), 3000); // empty corner: worth expanding toward
             Forest(new Vector3(0, 0, 0), 3, 3);
             Forest(new Vector3(-30, 0, 20), 4, 3);
-            Forest(new Vector3(30, 0, -20), 4, 3);
-            Forest(new Vector3(-50, 0, 30), 3, 5);
-            Forest(new Vector3(50, 0, -30), 3, 5);
+            Forest(new Vector3(-8, 0, -30), 4, 3);
+            Forest(new Vector3(30, 0, 18), 3, 4);
+            Forest(new Vector3(-55, 0, 25), 3, 5);
 
             float half = GameManager.HalfMap - 3f;
             for (int i = 0; i < 70; i++)
             {
                 var p = new Vector3(Random.Range(-half, half), 0, Random.Range(-half, half));
                 // Keep the bases and the roads between them clear.
-                if (Vector3.Distance(p, new Vector3(-45, 0, -45)) < 20f) continue;
-                if (Vector3.Distance(p, new Vector3(45, 0, 45)) < 20f) continue;
-                if (Mathf.Abs(p.x - p.z) < 10f) continue;
+                bool nearBase = false;
+                foreach (var k in KeepSpots) if (Vector3.Distance(p, k) < 20f) nearBase = true;
+                if (nearBase) continue;
+                if (Mathf.Abs(p.x - p.z) < 10f || Mathf.Abs(p.x + p.z) < 10f || Mathf.Abs(p.z + 45f) < 6f) continue;
                 if (GameManager.IsAreaFree(p, 0.6f)) ResourceNode.CreateTree(p);
             }
         }

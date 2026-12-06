@@ -215,6 +215,8 @@ namespace Crownfall
                 case BuildingType.Keep: Keep(root, team); break;
                 case BuildingType.Barracks: Barracks(root, team); break;
                 case BuildingType.Stable: Stable(root, team); break;
+                case BuildingType.Farm: Farm(root, team); break;
+                case BuildingType.Blacksmith: Blacksmith(root, team); break;
                 default: Watchtower(root, team); break;
             }
         }
@@ -314,6 +316,53 @@ namespace Crownfall
             P(Box, root, new Vector3(-1.4f, 0.75f, 1.4f), new Vector3(0.8f, 0.5f, 0.5f), Straw, new Vector3(0, 15, 0));
             P(Box, root, new Vector3(1.4f, 0.25f, 1.5f), new Vector3(1.2f, 0.5f, 0.4f), DarkWood);
             P(Box, root, new Vector3(1.4f, 0.46f, 1.5f), new Vector3(1.05f, 0.06f, 0.28f), new Color(0.3f, 0.5f, 0.75f));
+        }
+
+        static void Farm(Transform root, Color team)
+        {
+            var soil = new Color(0.45f, 0.32f, 0.2f);
+            var wheat = new Color(0.88f, 0.75f, 0.3f);
+            P(Box, root, new Vector3(0, 0.06f, 0), new Vector3(4.8f, 0.12f, 4.8f), soil);                                    // ploughed field
+            for (int i = 0; i < 6; i++)
+            {
+                float z = -1.9f + i * 0.72f;
+                P(Box, root, new Vector3(-0.35f, 0.32f, z), new Vector3(3.6f, 0.45f, 0.32f), i % 2 == 0 ? wheat : Color.Lerp(wheat, new Color(0.5f, 0.7f, 0.25f), 0.4f));
+            }
+            // Fence posts around the edge
+            for (int i = 0; i < 5; i++)
+            {
+                float t = -2.3f + i * 1.15f;
+                P(Box, root, new Vector3(t, 0.35f, 2.35f), new Vector3(0.1f, 0.7f, 0.1f), Wood);
+                P(Box, root, new Vector3(t, 0.35f, -2.35f), new Vector3(0.1f, 0.7f, 0.1f), Wood);
+                P(Box, root, new Vector3(-2.35f, 0.35f, t), new Vector3(0.1f, 0.7f, 0.1f), Wood);
+            }
+            P(Box, root, new Vector3(0, 0.55f, 2.35f), new Vector3(4.7f, 0.06f, 0.05f), Wood);
+            P(Box, root, new Vector3(0, 0.55f, -2.35f), new Vector3(4.7f, 0.06f, 0.05f), Wood);
+            P(Box, root, new Vector3(-2.35f, 0.55f, 0), new Vector3(0.05f, 0.06f, 4.7f), Wood);
+            // Scarecrow in house colours
+            P(Box, root, new Vector3(1.85f, 0.9f, 0), new Vector3(0.08f, 1.8f, 0.08f), Wood);
+            P(Box, root, new Vector3(1.85f, 1.35f, 0), new Vector3(0.08f, 0.08f, 1.0f), Wood);
+            P(Box, root, new Vector3(1.85f, 1.2f, 0), new Vector3(0.3f, 0.5f, 0.45f), team);
+            P(LowPoly.Ico, root, new Vector3(1.85f, 1.65f, 0), Vector3.one * 0.3f, Straw);
+            P(LowPoly.Cone(8), root, new Vector3(1.85f, 1.8f, 0), new Vector3(0.5f, 0.2f, 0.5f), Straw);
+        }
+
+        static void Blacksmith(Transform root, Color team)
+        {
+            var roof = Shapes.Darker(team, 0.55f);
+            P(Box, root, new Vector3(0, 0.15f, 0), new Vector3(4.2f, 0.3f, 4.2f), DarkStone);                                // floor
+            P(Box, root, new Vector3(0, 1.2f, -1.5f), new Vector3(3.8f, 1.9f, 0.6f), Stone);                                 // back wall
+            P(Box, root, new Vector3(-1.6f, 1.2f, 0), new Vector3(0.6f, 1.9f, 3.6f), Stone);                                 // side wall
+            P(Box, root, new Vector3(1.75f, 1.2f, 1.6f), new Vector3(0.2f, 1.9f, 0.2f), DarkWood);                           // corner posts
+            P(Box, root, new Vector3(1.75f, 1.2f, -1.0f), new Vector3(0.2f, 1.9f, 0.2f), DarkWood);
+            P(LowPoly.Gable, root, new Vector3(0, 2.15f, 0), new Vector3(4.4f, 1.2f, 4.4f), roof);                            // roof
+            P(LowPoly.Prism(6), root, new Vector3(-1.3f, 2.0f, -1.3f), new Vector3(0.8f, 2.4f, 0.8f), DarkStone);           // chimney
+            P(LowPoly.Rock(1), root, new Vector3(-1.3f, 4.6f, -1.3f), Vector3.one * 0.5f, new Color(0.6f, 0.6f, 0.62f));     // puff of smoke
+            P(Box, root, new Vector3(-0.9f, 0.6f, -0.8f), new Vector3(1.0f, 0.6f, 0.9f), DarkStone);                         // forge
+            P(Box, root, new Vector3(-0.9f, 0.92f, -0.8f), new Vector3(0.7f, 0.06f, 0.6f), new Color(1f, 0.45f, 0.1f));      // glowing coals
+            P(Box, root, new Vector3(0.7f, 0.45f, 0.6f), new Vector3(0.3f, 0.5f, 0.3f), DarkWood);                           // anvil stump
+            P(Box, root, new Vector3(0.7f, 0.78f, 0.6f), new Vector3(0.55f, 0.18f, 0.25f), new Color(0.25f, 0.25f, 0.28f));  // anvil
+            P(Box, root, new Vector3(0, 2.2f, 2.22f), new Vector3(0.7f, 0.45f, 0.03f), team);                                // sign
         }
 
         static void Watchtower(Transform root, Color team)

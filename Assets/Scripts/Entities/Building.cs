@@ -30,6 +30,9 @@ namespace Crownfall
 
         public Vector3? RallyPoint { get; set; }
 
+        /// <summary>For farms: the field that peasants harvest food from.</summary>
+        public ResourceNode FoodNode { get; private set; }
+
         /// <summary>Has the human player ever spotted this (enemy) building? Then it stays on the map.</summary>
         public bool SeenByPlayer { get; set; }
         public int QueueCount => queue.Count;
@@ -65,6 +68,8 @@ namespace Crownfall
             model.SetParent(transform, false);
             BuildModel(model, type, faction.Color);
 
+            if (Stats.IsFarm) FoodNode = ResourceNode.CreateFarmField(this);
+
             if (complete) Finish();
             else
             {
@@ -83,6 +88,7 @@ namespace Crownfall
             base.OnDisable();
             Active.Remove(this);
             if (Faction != null) Faction.Buildings.Remove(this);
+            if (researching.HasValue) { Faction?.CancelResearch(researching.Value); researching = null; }
             if (blocksGrid)
             {
                 NavGrid.AddRect(transform.position, Stats.Size.x * 0.5f, Stats.Size.z * 0.5f, -1);
@@ -133,7 +139,7 @@ namespace Crownfall
             if (queue.Count >= MaxQueue) return "Queue full";
             if (Faction.Population >= GameData.PopulationCap) return "Population cap reached";
             var st = GameData.Units[type];
-            if (!Faction.CanAfford(st.CostGold, st.CostWood)) return "Not enough resources";
+            if (!Faction.CanAfford(st.CostGold, st.CostWood, st.CostFood)) return "Not enough resources";
             return null;
         }
 
@@ -141,7 +147,7 @@ namespace Crownfall
         {
             if (TrainBlockReason(type) != null) return false;
             var st = GameData.Units[type];
-            Faction.TrySpend(st.CostGold, st.CostWood);
+            Faction.TrySpend(st.CostGold, st.CostWood, st.CostFood);
             queue.Add(type);
             return true;
         }
@@ -152,7 +158,7 @@ namespace Crownfall
             var type = queue[queue.Count - 1];
             queue.RemoveAt(queue.Count - 1);
             var st = GameData.Units[type];
-            Faction.Refund(st.CostGold, st.CostWood);
+            Faction.Refund(st.CostGold, st.CostWood, st.CostFood);
             if (queue.Count == 0) trainTimer = 0f;
         }
 
@@ -172,7 +178,63 @@ namespace Crownfall
                 }
             }
 
+            if (researching.HasValue)
+            {
+                researchTimer += Time.deltaTime;
+                if (researchTimer >= GameData.Upgrades[researching.Value].ResearchTime)
+                {
+                    var done = researching.Value;
+                    researching = null;
+                    researchTimer = 0f;
+                    Faction.FinishResearch(done);
+                    if (Faction.IsPlayer) HUD.Flash($"Research complete: {GameData.Upgrades[done].Name}");
+                }
+            }
+
             if (Stats.Damage > 0f) UpdateTower();
+        }
+
+        // ---------- Research ----------
+
+        UpgradeType? researching;
+        float researchTimer;
+        public UpgradeType? Researching => researching;
+        public float ResearchProgress01 => researching.HasValue ? researchTimer / GameData.Upgrades[researching.Value].ResearchTime : 0f;
+
+        public bool CanResearch(UpgradeType u) => System.Array.IndexOf(Stats.Researches, u) >= 0;
+
+        /// <summary>Why an upgrade can't be started right now, or null if it can.</summary>
+        public string ResearchBlockReason(UpgradeType u)
+        {
+            if (!IsComplete) return "Not finished";
+            if (!CanResearch(u)) return "Can't research here";
+            if (Faction.HasUpgrade(u)) return "Already researched";
+            if (Faction.IsResearching(u)) return "Already being researched";
+            if (researching.HasValue) return "Already researching something";
+            var st = GameData.Upgrades[u];
+            if (!Faction.CanAfford(st.CostGold, st.CostWood, st.CostFood)) return "Not enough resources";
+            return null;
+        }
+
+        public bool TryResearch(UpgradeType u)
+        {
+            if (ResearchBlockReason(u) != null) return false;
+            var st = GameData.Upgrades[u];
+            Faction.TrySpend(st.CostGold, st.CostWood, st.CostFood);
+            Faction.StartResearch(u);
+            researching = u;
+            researchTimer = 0f;
+            return true;
+        }
+
+        public void CancelResearch()
+        {
+            if (!researching.HasValue) return;
+            var st = GameData.Upgrades[researching.Value];
+            Faction.Refund(st.CostGold, st.CostWood, st.CostFood);
+            Faction.CancelResearch(researching.Value);
+            researching = null;
+            researchTimer = 0f;
         }
 
         void SpawnUnit(UnitType type)
@@ -186,8 +248,8 @@ namespace Crownfall
             else if (unit.IsPeasant && GameManager.Instance != null)
             {
                 // New peasants get to work on their own at the nearest resource.
-                var node = ResourceNode.FindNearest(ResourceType.Gold, unit.Position, 25f)
-                           ?? ResourceNode.FindNearest(ResourceType.Wood, unit.Position, 25f);
+                var node = ResourceNode.FindNearest(ResourceType.Gold, unit.Position, 25f, Faction)
+                           ?? ResourceNode.FindNearest(ResourceType.Wood, unit.Position, 25f, Faction);
                 if (node != null) unit.OrderGather(node);
             }
         }
@@ -196,10 +258,11 @@ namespace Crownfall
         {
             attackTimer -= Time.deltaTime;
             if (attackTimer > 0f) return;
-            var target = FindNearestEnemy(Stats.Range);
+            bool fletching = Faction.HasUpgrade(UpgradeType.Fletching);
+            var target = FindNearestEnemy(Stats.Range + (fletching ? 2f : 0f));
             if (target == null) return;
             attackTimer = Stats.AttackCooldown;
-            Projectile.Fire(Position + Vector3.up * Stats.Size.y, target, Stats.Damage, this, Faction.Color);
+            Projectile.Fire(Position + Vector3.up * Stats.Size.y, target, Stats.Damage + (fletching ? 2f : 0f), this, Faction.Color);
         }
     }
 }
