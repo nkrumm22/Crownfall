@@ -44,7 +44,14 @@ namespace Crownfall
             var gm = GameManager.Instance;
             if (gm == null || gm.IsGameOver) { CancelPlacement(); return; }
 
-            Selected.RemoveAll(e => e == null || !e.IsAlive);
+            // Drop dead things, and enemies that just vanished into the fog.
+            for (int i = Selected.Count - 1; i >= 0; i--)
+            {
+                var e = Selected[i];
+                if (e != null && e.IsAlive && FogOfWar.PlayerCanSee(e)) continue;
+                if (e != null) e.SetSelected(false);
+                Selected.RemoveAt(i);
+            }
 
             bool overHud = HUD.Instance != null && HUD.Instance.IsPointerOverHUD(GameInput.MousePosition);
 
@@ -157,9 +164,19 @@ namespace Crownfall
             var cam = Camera.main;
             if (cam == null) return false;
             var ray = cam.ScreenPointToRay(GameInput.MousePosition);
-            if (!Physics.Raycast(ray, out var hit, 500f)) return false;
-            entity = hit.collider.GetComponentInParent<Entity>();
-            resource = hit.collider.GetComponentInParent<ResourceNode>();
+            var hits = Physics.RaycastAll(ray, 500f);
+            if (hits.Length == 0) return false;
+            System.Array.Sort(hits, (a, b) => a.distance.CompareTo(b.distance));
+            foreach (var hit in hits)
+            {
+                var e = hit.collider.GetComponentInParent<Entity>();
+                var r = hit.collider.GetComponentInParent<ResourceNode>();
+                // Things hidden in the fog can't be clicked: look past them.
+                if (e != null && !FogOfWar.PlayerCanSee(e)) continue;
+                if (r != null && !r.VisibleToPlayer) continue;
+                entity = e; resource = r;
+                return true;
+            }
             return true;
         }
 
@@ -187,7 +204,7 @@ namespace Crownfall
             var units = SelectedUnits.ToList();
             if (units.Count == 0) return;
 
-            if (entity != null && entity.IsAlive && entity.Faction != Me)
+            if (entity != null && entity.IsAlive && entity.Faction != Me && FogOfWar.PlayerCanSee(entity))
             {
                 foreach (var u in units)
                 {
@@ -223,11 +240,23 @@ namespace Crownfall
                 return;
             }
 
-            if (hasGround)
+            if (hasGround) OrderMoveTo(ground);
+        }
+
+        /// <summary>Right-click on open ground (or on the minimap): move the selection, or set a rally point.</summary>
+        public void OrderMoveTo(Vector3 ground)
+        {
+            var building = SelectedOwnBuilding;
+            if (building != null && building.Stats.Trains.Length > 0)
             {
-                for (int i = 0; i < units.Count; i++) units[i].OrderMove(FormationPoint(ground, i, units.Count));
-                SpawnMarker(ground, new Color(0.3f, 1f, 0.3f));
+                building.RallyPoint = ground;
+                SpawnMarker(ground, new Color(1f, 1f, 0.3f));
+                return;
             }
+            var units = SelectedUnits.ToList();
+            if (units.Count == 0) return;
+            for (int i = 0; i < units.Count; i++) units[i].OrderMove(FormationPoint(ground, i, units.Count));
+            SpawnMarker(ground, new Color(0.3f, 1f, 0.3f));
         }
 
         /// <summary>Spread a group into a loose square around the clicked point so they don't all fight for one spot.</summary>

@@ -36,6 +36,16 @@ namespace Crownfall
         protected virtual void OnEnable() { All.Add(this); }
         protected virtual void OnDisable() { All.Remove(this); }
 
+        /// <summary>False while this is hidden from the human player by fog of war.</summary>
+        public bool VisibleToPlayer { get; private set; } = true;
+
+        public void SetVisibleToPlayer(bool visible)
+        {
+            if (visible == VisibleToPlayer) return;
+            VisibleToPlayer = visible;
+            foreach (var r in GetComponentsInChildren<Renderer>(true)) r.enabled = visible;
+        }
+
         public void SetSelected(bool selected)
         {
             if (selectionRing != null) selectionRing.SetActive(selected);

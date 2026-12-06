@@ -20,6 +20,7 @@ namespace Crownfall
         static float flashUntil;
 
         Texture2D white;
+        Minimap minimap;
         GUIStyle label, bigLabel, smallLabel, button;
         float scale = 1f;
 
@@ -27,6 +28,7 @@ namespace Crownfall
         {
             Instance = this;
             white = Texture2D.whiteTexture;
+            minimap = new Minimap();
         }
 
         void OnDestroy() { if (Instance == this) Instance = null; }
@@ -107,8 +109,10 @@ namespace Crownfall
         {
             var panel = new Rect(0, H - PanelHeight, W, PanelHeight);
             Box(panel, new Color(0.1f, 0.08f, 0.06f, 0.85f));
-            var info = new Rect(14, panel.y + 10, 380, PanelHeight - 20);
-            var buttons = new Rect(420, panel.y + 12, W - 440, PanelHeight - 24);
+            float mapSize = PanelHeight - 12;
+            minimap.Draw(new Rect(6, panel.y + 6, mapSize, mapSize));
+            var info = new Rect(mapSize + 20, panel.y + 10, 380, PanelHeight - 20);
+            var buttons = new Rect(mapSize + 410, panel.y + 12, W - mapSize - 420, PanelHeight - 24);
 
             if (pc.PlacingType.HasValue)
             {
@@ -211,7 +215,7 @@ namespace Crownfall
 
         void DrawHelp(PlayerController pc)
         {
-            var r = new Rect(W - 300, TopBarHeight + 6, 292, 168);
+            var r = new Rect(W - 300, TopBarHeight + 6, 292, 184);
             Box(r, new Color(0, 0, 0, 0.45f));
             GUI.Label(new Rect(r.x + 8, r.y + 4, r.width - 16, r.height - 8),
                 "<b>Controls</b>\n" +
@@ -222,6 +226,7 @@ namespace Crownfall
                 "Scroll: zoom    Space: go to your Keep\n" +
                 "F: attack-move    H: select whole army\n" +
                 "Z / X / C: build or train (see buttons)\n" +
+                "Minimap: left-click to look, right-click to move\n" +
                 "Goal: destroy every enemy building.", smallLabel);
         }
 
@@ -242,7 +247,7 @@ namespace Crownfall
             if (cam == null) return;
             foreach (var e in Entity.All)
             {
-                if (e == null || !e.IsAlive) continue;
+                if (e == null || !e.IsAlive || !FogOfWar.PlayerCanSee(e)) continue;
                 bool building = e is Building;
                 bool show = pc.Selected.Contains(e) || Time.time - e.LastDamagedTime < 4f
                             || (e is Building b && !b.IsComplete);

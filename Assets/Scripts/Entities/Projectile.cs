@@ -9,6 +9,7 @@ namespace Crownfall
         Entity target;
         Entity source;
         float damage;
+        Renderer rend;
 
         public static void Fire(Vector3 from, Entity target, float damage, Entity source, Color color)
         {
@@ -20,6 +21,7 @@ namespace Crownfall
             Shapes.Paint(go, Color.Lerp(color, Color.white, 0.4f));
             var p = go.AddComponent<Projectile>();
             p.target = target; p.damage = damage; p.source = source;
+            p.rend = go.GetComponent<Renderer>();
         }
 
         void Update()
@@ -35,6 +37,7 @@ namespace Crownfall
                 return;
             }
             transform.position += to.normalized * step;
+            if (FogOfWar.Instance != null) rend.enabled = FogOfWar.Instance.IsVisible(transform.position);
             transform.rotation = Quaternion.LookRotation(to);
         }
     }

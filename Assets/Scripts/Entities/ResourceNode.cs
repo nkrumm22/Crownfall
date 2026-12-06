@@ -17,6 +17,16 @@ namespace Crownfall
 
         float gridRadius; // how much of the pathfinding grid this blocks
 
+        /// <summary>False while still hidden under unexplored fog.</summary>
+        public bool VisibleToPlayer { get; private set; } = true;
+
+        public void SetVisibleToPlayer(bool visible)
+        {
+            if (visible == VisibleToPlayer) return;
+            VisibleToPlayer = visible;
+            foreach (var r in GetComponentsInChildren<Renderer>(true)) r.enabled = visible;
+        }
+
         void OnEnable() { All.Add(this); }
 
         void OnDisable()
