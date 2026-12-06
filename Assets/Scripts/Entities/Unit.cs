@@ -30,6 +30,24 @@ namespace Crownfall
         GameObject carryVisual;
 
         public ResourceNode GatherNode => gatherNode;
+
+        /// <summary>Attack damage after upgrades.</summary>
+        public float Damage
+        {
+            get
+            {
+                float d = Stats.Damage;
+                if (IsMilitary && !Stats.Ranged && Faction.HasUpgrade(UpgradeType.ForgedBlades)) d *= 1.25f;
+                if (Type == UnitType.Archer && Faction.HasUpgrade(UpgradeType.Fletching)) d += 2f;
+                return d;
+            }
+        }
+
+        /// <summary>Attack range after upgrades.</summary>
+        public float Range => Stats.Range + (Type == UnitType.Archer && Faction.HasUpgrade(UpgradeType.Fletching) ? 2f : 0f);
+
+        protected override float ModifyIncomingDamage(float amount) =>
+            IsMilitary && Faction.HasUpgrade(UpgradeType.PlateArmor) ? amount * 0.8f : amount;
         public Building BuildTarget => buildTarget;
         public bool IsPeasant => Type == UnitType.Peasant;
         public bool IsMilitary => Type != UnitType.Peasant;
@@ -56,6 +74,9 @@ namespace Crownfall
             moveTarget = transform.position;
         }
 
+        UnitAnimator animator;
+        float workAnimTimer;
+
         void BuildVisual(Color c)
         {
             var col = gameObject.AddComponent<CapsuleCollider>();
@@ -63,33 +84,21 @@ namespace Crownfall
             col.height = 2f;
             col.center = new Vector3(0, 1f, 0);
 
-            var skin = new Color(0.95f, 0.8f, 0.65f);
-            switch (Type)
+            var rig = Models.BuildUnit(Type, c, transform);
+            if (rig != null)
             {
-                case UnitType.Peasant:
-                    Shapes.Part(PrimitiveType.Capsule, transform, new Vector3(0, 0.75f, 0), new Vector3(0.55f, 0.75f, 0.55f), Shapes.Darker(c, 0.8f));
-                    Shapes.Part(PrimitiveType.Sphere, transform, new Vector3(0, 1.65f, 0), Vector3.one * 0.4f, skin);
-                    Shapes.Part(PrimitiveType.Cylinder, transform, new Vector3(0.35f, 0.9f, 0.1f), new Vector3(0.06f, 0.5f, 0.06f), new Color(0.5f, 0.35f, 0.2f)); // tool handle
-                    break;
-                case UnitType.Spearman:
-                    Shapes.Part(PrimitiveType.Capsule, transform, new Vector3(0, 0.9f, 0), new Vector3(0.7f, 0.9f, 0.7f), c);
-                    Shapes.Part(PrimitiveType.Sphere, transform, new Vector3(0, 1.95f, 0), Vector3.one * 0.45f, new Color(0.6f, 0.6f, 0.65f)); // helmet
-                    Shapes.Part(PrimitiveType.Cylinder, transform, new Vector3(0.4f, 1.3f, 0.2f), new Vector3(0.06f, 1.2f, 0.06f), new Color(0.45f, 0.3f, 0.15f)); // spear
-                    Shapes.Part(PrimitiveType.Cube, transform, new Vector3(-0.38f, 1.0f, 0.15f), new Vector3(0.1f, 0.7f, 0.5f), Shapes.Darker(c)); // shield
-                    break;
-                case UnitType.Archer:
-                    Shapes.Part(PrimitiveType.Capsule, transform, new Vector3(0, 0.85f, 0), new Vector3(0.6f, 0.85f, 0.6f), c);
-                    Shapes.Part(PrimitiveType.Sphere, transform, new Vector3(0, 1.85f, 0), Vector3.one * 0.42f, new Color(0.25f, 0.4f, 0.2f)); // hood
-                    Shapes.Part(PrimitiveType.Cube, transform, new Vector3(0.35f, 1.1f, 0.2f), new Vector3(0.05f, 1.0f, 0.12f), new Color(0.45f, 0.3f, 0.15f)); // bow
-                    break;
-                case UnitType.Knight:
-                    Shapes.Part(PrimitiveType.Cube, transform, new Vector3(0, 0.8f, 0), new Vector3(0.7f, 0.7f, 1.6f), new Color(0.4f, 0.28f, 0.18f)); // horse
-                    Shapes.Part(PrimitiveType.Cube, transform, new Vector3(0, 1.15f, 0.85f), new Vector3(0.4f, 0.6f, 0.5f), new Color(0.4f, 0.28f, 0.18f)); // horse head
-                    Shapes.Part(PrimitiveType.Capsule, transform, new Vector3(0, 1.6f, -0.1f), new Vector3(0.55f, 0.55f, 0.55f), c); // rider
-                    Shapes.Part(PrimitiveType.Sphere, transform, new Vector3(0, 2.25f, -0.1f), Vector3.one * 0.38f, new Color(0.75f, 0.75f, 0.8f)); // helmet
-                    Shapes.Part(PrimitiveType.Cylinder, transform, new Vector3(0.35f, 1.7f, 0.6f), new Vector3(0.06f, 0.9f, 0.06f), new Color(0.7f, 0.7f, 0.75f)); // lance
-                    break;
+                animator = gameObject.AddComponent<UnitAnimator>();
+                animator.Rig = rig;
             }
+        }
+
+        /// <summary>Swing the tool arm every so often while gathering or building.</summary>
+        void AnimateWork()
+        {
+            workAnimTimer -= Time.deltaTime;
+            if (workAnimTimer > 0f) return;
+            workAnimTimer = 0.7f;
+            if (animator != null) animator.PlayAction();
         }
 
         public static readonly System.Collections.Generic.List<Unit> Active = new System.Collections.Generic.List<Unit>();
@@ -134,7 +143,7 @@ namespace Crownfall
             if (CarryAmount > 0 && CarryType != node.Type) CarryAmount = 0; // switched resource: drop the old load
             gatherNode = node;
             ResetPath();
-            Order = CarryAmount >= GameData.PeasantCarryAmount ? UnitOrder.ReturnCargo : UnitOrder.Gather;
+            Order = CarryAmount >= Faction.CarryCapacity ? UnitOrder.ReturnCargo : UnitOrder.Gather;
             UpdateCarryVisual();
         }
 
@@ -202,7 +211,7 @@ namespace Crownfall
         void Engage(Entity target)
         {
             float dist = EdgeDistanceTo(target);
-            if (dist > Stats.Range)
+            if (dist > Range)
             {
                 MoveTowards(target.Position, 0f, target);
                 return;
@@ -211,21 +220,22 @@ namespace Crownfall
             if (attackTimer <= 0f)
             {
                 attackTimer = Stats.AttackCooldown;
+                if (animator != null) animator.PlayAction();
                 if (Stats.Ranged)
-                    Projectile.Fire(Position + Vector3.up * 1.4f, target, Stats.Damage, this, Faction.Color);
+                    Projectile.Fire(Position + Vector3.up * 1.4f, target, Damage, this, Faction.Color);
                 else
-                    target.TakeDamage(Stats.Damage, this);
+                    target.TakeDamage(Damage, this);
             }
         }
 
         void UpdateGather()
         {
-            if (CarryAmount >= GameData.PeasantCarryAmount) { Order = UnitOrder.ReturnCargo; return; }
+            if (CarryAmount >= Faction.CarryCapacity) { Order = UnitOrder.ReturnCargo; return; }
 
             if (gatherNode == null || gatherNode.IsDepleted)
             {
                 var type = gatherNode != null ? gatherNode.Type : CarryType;
-                gatherNode = ResourceNode.FindNearest(type, Position, 25f);
+                gatherNode = ResourceNode.FindNearest(type, Position, 25f, Faction);
                 if (gatherNode == null)
                 {
                     if (CarryAmount > 0) Order = UnitOrder.ReturnCargo; else Order = UnitOrder.Idle;
@@ -239,14 +249,15 @@ namespace Crownfall
                 bool closestPossible = MoveTowards(gatherNode.Position, 0f, null, gatherNode.Radius);
                 if (!closestPossible) return;
                 // Couldn't reach this one (e.g. deep inside a forest): switch to the nearest tree we're next to.
-                var nearer = ResourceNode.FindNearest(gatherNode.Type, Position, 2.5f);
+                var nearer = gatherNode.Farm != null ? null : ResourceNode.FindNearest(gatherNode.Type, Position, 2.5f, Faction);
                 if (nearer != null && nearer != gatherNode) { gatherNode = nearer; ResetPath(); return; }
                 // Otherwise we're as close as anyone can get, so start working.
             }
 
             Face(gatherNode.Position);
+            AnimateWork();
             gatherTimer += Time.deltaTime;
-            if (gatherTimer >= GameData.PeasantGatherTime)
+            if (gatherTimer >= Faction.GatherTime)
             {
                 gatherTimer = 0f;
                 int got = gatherNode.Take(1);
@@ -278,7 +289,7 @@ namespace Crownfall
             Order = gatherNode != null && !gatherNode.IsDepleted ? UnitOrder.Gather : UnitOrder.Idle;
             if (Order == UnitOrder.Idle)
             {
-                gatherNode = ResourceNode.FindNearest(CarryType, Position, 30f);
+                gatherNode = ResourceNode.FindNearest(CarryType, Position, 30f, Faction);
                 if (gatherNode != null) Order = UnitOrder.Gather;
             }
         }
@@ -298,6 +309,7 @@ namespace Crownfall
                 return;
             }
             Face(buildTarget.Position);
+            AnimateWork();
             buildTarget.AddBuildProgress(Time.deltaTime);
         }
 
@@ -455,7 +467,7 @@ namespace Crownfall
             }
             foreach (var n in ResourceNode.All)
             {
-                if (n == null || n == gatherNode) continue;
+                if (n == null || n == gatherNode || n.Farm != null) continue; // farms are handled as buildings
                 p = PushOut(p, n.Position, n.Radius * 0.8f + Radius);
             }
             return p;
@@ -519,7 +531,8 @@ namespace Crownfall
             if (carryVisual != null)
             {
                 carryVisual.SetActive(CarryAmount > 0);
-                Shapes.Paint(carryVisual, CarryType == ResourceType.Gold ? new Color(1f, 0.85f, 0.1f) : new Color(0.45f, 0.3f, 0.15f));
+                Shapes.Paint(carryVisual, CarryType == ResourceType.Gold ? new Color(1f, 0.85f, 0.1f)
+                    : CarryType == ResourceType.Wood ? new Color(0.45f, 0.3f, 0.15f) : new Color(0.85f, 0.75f, 0.35f));
             }
         }
     }

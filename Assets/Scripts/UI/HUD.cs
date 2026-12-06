@@ -100,8 +100,11 @@ namespace Crownfall
             int t = Mathf.FloorToInt(gm.GameTime);
             GUI.Label(new Rect(12, 7, 900, 24),
                 $"<b>{me.Name}</b>     <color=#ffd34d>Gold: {me.Gold}</color>     <color=#c8915a>Wood: {me.Wood}</color>     " +
+                $"<color=#e8d27a>Food: {me.Food}</color>     " +
                 $"Population: {me.Population}/{GameData.PopulationCap}     Time: {t / 60}:{t % 60:00}", label);
-            GUI.Label(new Rect(W - 330, 7, 320, 24), $"<color=#ff8080>Enemy: {gm.Enemy.Name}</color>",
+            var rivals = gm.Rivals.Select(r =>
+                $"<color=#{ColorUtility.ToHtmlStringRGB(Color.Lerp(r.Color, Color.white, 0.35f))}>{(r.Defeated ? "<i>" + r.Name + " (fallen)</i>" : r.Name)}</color>");
+            GUI.Label(new Rect(W - 520, 7, 510, 24), "Rivals: " + string.Join("   ", rivals),
                 new GUIStyle(label) { alignment = TextAnchor.UpperRight });
         }
 
@@ -141,7 +144,7 @@ namespace Crownfall
                 string text = $"<b>{e.DisplayName}</b>   ({owner})\nHealth: {Mathf.CeilToInt(e.Health)} / {e.MaxHealth}";
                 if (e is Unit u)
                 {
-                    text += $"\nAttack: {u.Stats.Damage}   Range: {u.Stats.Range}   Speed: {u.Stats.Speed}";
+                    text += $"\nAttack: {u.Damage:0.#}   Range: {u.Range:0.#}   Speed: {u.Stats.Speed}";
                     text += $"\nOrder: {u.Order}";
                     if (u.CarryAmount > 0) text += $"   Carrying {u.CarryAmount} {u.CarryType}";
                 }
@@ -151,7 +154,16 @@ namespace Crownfall
                     else if (b.QueueCount > 0)
                         text += $"\nTraining {GameData.Units[b.Queue[0]].Name}: {Mathf.RoundToInt(b.TrainProgress01 * 100)}%" +
                                 $"\nQueue: {string.Join(", ", b.Queue.Select(q => GameData.Units[q].Name))}";
-                    if (b.Stats.IsDropOff) text += "\nPeasants drop off gold and wood here.";
+                    if (b.Researching.HasValue)
+                        text += $"\nResearching {GameData.Upgrades[b.Researching.Value].Name}: {Mathf.RoundToInt(b.ResearchProgress01 * 100)}%";
+                    if (b.Stats.IsDropOff) text += "\nPeasants drop off gold, wood and food here.";
+                    if (b.FoodNode != null && b.IsComplete)
+                        text += $"\nFarmers: {b.FoodNode.WorkerCount(b.Faction)}/{GameData.FarmWorkersPerFarm}  (right-click it with peasants)";
+                    var upgrades = b.Stats.Researches.Where(x => b.Faction.HasUpgrade(x)).Select(x => GameData.Upgrades[x].Name).ToList();
+                    if (upgrades.Count > 0) text += $"\nResearched: {string.Join(", ", upgrades)}";
+                    if (b.Faction.IsPlayer)
+                        foreach (var x in b.Stats.Researches.Where(x => !b.Faction.HasUpgrade(x)))
+                            text += $"\n<size=12>{GameData.Upgrades[x].Name}: {GameData.Upgrades[x].Description}</size>";
                 }
                 GUI.Label(info, text, label);
             }
@@ -166,7 +178,7 @@ namespace Crownfall
 
         void DrawActionButtons(GameManager gm, PlayerController pc, Rect area)
         {
-            const float bw = 130, bh = 56, gap = 8;
+            const float bw = 122, bh = 56, gap = 6;
             float x = area.x;
             var me = gm.Player;
 
@@ -188,7 +200,7 @@ namespace Crownfall
                     var st = GameData.Buildings[t];
                     bool reqOk = !st.Requires.HasValue || me.HasCompleted(st.Requires.Value);
                     string req = reqOk ? "" : $"\n<color=#ff9999>needs {GameData.Buildings[st.Requires.Value].Name}</color>";
-                    if (Button($"Build {st.Name} ({st.Hotkey})\n{st.CostGold}g {st.CostWood}w{req}", reqOk))
+                    if (Button($"Build {st.Name} ({st.Hotkey})\n{GameData.CostText(st.CostGold, st.CostWood, 0)}{req}", reqOk))
                         pc.StartPlacement(t);
                 }
             }
@@ -199,10 +211,19 @@ namespace Crownfall
                 foreach (var t in building.Stats.Trains)
                 {
                     var st = GameData.Units[t];
-                    if (Button($"Train {st.Name} ({st.Hotkey})\n{st.CostGold}g {st.CostWood}w", true))
+                    if (Button($"Train {st.Name} ({st.Hotkey})\n{GameData.CostText(st.CostGold, st.CostWood, st.CostFood)}", true))
                         pc.TrainFromSelected(t);
                 }
                 if (building.QueueCount > 0 && Button("Cancel last\n(refund)", true)) building.CancelLast();
+                foreach (var u in building.Stats.Researches)
+                {
+                    var up = GameData.Upgrades[u];
+                    if (me.HasUpgrade(u) || building.Researching == u) continue;
+                    bool can = building.ResearchBlockReason(u) == null || building.ResearchBlockReason(u) == "Not enough resources";
+                    if (Button($"{up.Name} ({up.Hotkey})\n{GameData.CostText(up.CostGold, up.CostWood, up.CostFood)}", can && !me.IsResearching(u)))
+                        pc.ResearchFromSelected(u);
+                }
+                if (building.Researching.HasValue && Button("Cancel research\n(refund)", true)) building.CancelResearch();
                 if (building.Stats.Trains.Length > 0)
                     GUI.Label(new Rect(area.x, area.y + bh + 8, 500, 40), "Right-click the ground to set a rally point.", smallLabel);
             }
@@ -225,7 +246,7 @@ namespace Crownfall
                 "WASD / arrows / screen edge: move camera\n" +
                 "Scroll: zoom    Space: go to your Keep\n" +
                 "F: attack-move    H: select whole army\n" +
-                "Z / X / C: build or train (see buttons)\n" +
+                "Z X C V B: build, train, research (see buttons)\n" +
                 "Minimap: left-click to look, right-click to move\n" +
                 "Goal: destroy every enemy building.", smallLabel);
         }
@@ -236,7 +257,8 @@ namespace Crownfall
             bool won = gm.Winner == gm.Player;
             GUI.Label(new Rect(0, H * 0.5f - 60, W, 60), won ? "<color=#ffd34d>VICTORY</color>" : "<color=#ff5555>DEFEAT</color>", bigLabel);
             GUI.Label(new Rect(0, H * 0.5f + 5, W, 30),
-                won ? $"{gm.Enemy.Name} has fallen. The throne is yours." : $"{gm.Enemy.Name} has taken the throne.",
+                won ? "Every rival house has fallen. The throne is yours."
+                    : gm.Winner != null ? $"{gm.Winner.Name} will take the throne." : "Your house has fallen.",
                 new GUIStyle(label) { alignment = TextAnchor.MiddleCenter });
             GUI.Label(new Rect(0, H * 0.5f + 40, W, 30), "Press R to play again", new GUIStyle(label) { alignment = TextAnchor.MiddleCenter });
         }
@@ -253,7 +275,7 @@ namespace Crownfall
                             || (e is Building b && !b.IsComplete);
                 if (!show) continue;
 
-                float height = building ? ((Building)e).Stats.Size.y + 1.2f : 2.6f;
+                float height = building ? ((Building)e).Stats.ModelHeight * ((Building)e).BuildProgress01Visual + 0.8f : (e is Unit un && un.Type == UnitType.Knight ? 2.9f : 2.5f);
                 Vector3 sp = cam.WorldToScreenPoint(e.Position + Vector3.up * height);
                 if (sp.z <= 0) continue;
                 float w = building ? 70f : 34f, h = 5f;
