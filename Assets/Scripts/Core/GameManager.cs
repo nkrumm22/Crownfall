@@ -16,16 +16,21 @@ namespace Crownfall
 
         public bool IsGameOver { get; private set; }
         public Faction Winner { get; private set; }
-        public float GameTime => Time.timeSinceLevelLoad;
+        /// <summary>Seconds since this game started (stops while paused).</summary>
+        public float GameTime { get; private set; }
+        public bool IsPaused { get; private set; }
 
         float checkTimer;
 
         void Awake()
         {
             Instance = this;
-            Player = new Faction(0, "House Ardent", new Color(0.2f, 0.45f, 0.95f), true);
-            Rivals.Add(new Faction(1, "House Morvane", new Color(0.85f, 0.15f, 0.15f), false));
-            Rivals.Add(new Faction(2, "House Thornwick", new Color(0.6f, 0.3f, 0.8f), false));
+            Time.timeScale = 1f;
+            var house = GameSettings.Houses[Mathf.Clamp(GameSettings.PlayerHouse, 0, GameSettings.Houses.Length - 1)];
+            Player = new Faction(0, house.Name, house.Color, true);
+            var rivals = GameSettings.RivalHouses();
+            for (int i = 0; i < rivals.Length; i++)
+                Rivals.Add(new Faction(i + 1, rivals[i].Name, rivals[i].Color, false));
             Factions.Add(Player);
             Factions.AddRange(Rivals);
         }
@@ -33,6 +38,15 @@ namespace Crownfall
         void OnDestroy()
         {
             if (Instance == this) Instance = null;
+            Time.timeScale = 1f;
+        }
+
+        /// <summary>Freeze or unfreeze the game (the pause menu uses this).</summary>
+        public void SetPaused(bool paused)
+        {
+            if (IsGameOver) paused = false;
+            IsPaused = paused;
+            Time.timeScale = paused ? 0f : 1f;
         }
 
         void Update()
@@ -42,6 +56,7 @@ namespace Crownfall
                 if (GameInput.Pressed(GKey.R)) Restart();
                 return;
             }
+            GameTime += Time.deltaTime;
 
             checkTimer -= Time.deltaTime;
             if (checkTimer > 0f) return;
@@ -75,9 +90,11 @@ namespace Crownfall
             SoundManager.PlayUI(won ? SoundId.Victory : SoundId.Defeat, 0.9f);
         }
 
-        /// <summary>Wipe the map and start a fresh game (works in any scene).</summary>
-        public void Restart()
+        /// <summary>Wipe the map and start a fresh game (works in any scene). toMenu: go back to the main menu instead.</summary>
+        public void Restart(bool toMenu = false)
         {
+            GameSettings.ShowMenu = toMenu;
+            SetPaused(false);
             foreach (var e in Entity.All.ToArray()) if (e != null) Destroy(e.gameObject);
             foreach (var n in ResourceNode.All.ToArray()) if (n != null) Destroy(n.gameObject);
             foreach (var p in FindObjectsByType<Projectile>(FindObjectsSortMode.None)) Destroy(p.gameObject);
@@ -109,6 +126,7 @@ namespace Crownfall
         public static bool IsAreaFree(Vector3 pos, float radius)
         {
             if (Mathf.Abs(pos.x) > HalfMap - radius || Mathf.Abs(pos.z) > HalfMap - radius) return false;
+            if (Water.Overlaps(pos, radius + 0.5f)) return false;
             foreach (var b in Building.Active)
                 if (b != null && Entity.FlatDistance(pos, b.Position) < radius + b.Radius + 1f) return false;
             foreach (var n in ResourceNode.All)

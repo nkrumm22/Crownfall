@@ -79,6 +79,7 @@ namespace Crownfall
             GUI.matrix = Matrix4x4.Scale(new Vector3(scale, scale, 1f));
 
             DrawTopBar(gm);
+            if (gm.IsPaused) return; // the pause menu covers the rest
             DrawBottomPanel(gm, pc);
             DrawHelp(pc);
 
@@ -247,22 +248,56 @@ namespace Crownfall
                 "WASD / arrows / screen edge: move camera\n" +
                 "Scroll: zoom    Space: go to your Keep\n" +
                 "F: attack-move    H: select whole army\n" +
-                "M: music on/off\n" +
+                "M: music on/off   P: pause\n" +
                 "Z X C V B: build, train, research (see buttons)\n" +
                 "Minimap: left-click to look, right-click to move\n" +
                 "Goal: destroy every enemy building.", smallLabel);
         }
 
+        /// <summary>The victory / defeat screen, with a table of how every house did.</summary>
         void DrawGameOver(GameManager gm)
         {
-            Box(new Rect(0, 0, W, H), new Color(0, 0, 0, 0.55f));
+            MenuUI.Begin();
+            float W = MenuUI.W, H = MenuUI.H;
+            MenuUI.Box(new Rect(0, 0, W, H), new Color(0, 0, 0, 0.6f));
+
             bool won = gm.Winner == gm.Player;
-            GUI.Label(new Rect(0, H * 0.5f - 60, W, 60), won ? "<color=#ffd34d>VICTORY</color>" : "<color=#ff5555>DEFEAT</color>", bigLabel);
-            GUI.Label(new Rect(0, H * 0.5f + 5, W, 30),
+            var panel = new Rect(W * 0.5f - 400, H * 0.5f - 230, 800, 460);
+            MenuUI.Panel(panel);
+            GUI.Label(new Rect(panel.x, panel.y + 14, panel.width, 60),
+                won ? "<color=#ffd34d>VICTORY</color>" : "<color=#ff5555>DEFEAT</color>", bigLabel);
+            GUI.Label(new Rect(panel.x, panel.y + 74, panel.width, 26),
                 won ? "Every rival house has fallen. The throne is yours."
                     : gm.Winner != null ? $"{gm.Winner.Name} will take the throne." : "Your house has fallen.",
-                new GUIStyle(label) { alignment = TextAnchor.MiddleCenter });
-            GUI.Label(new Rect(0, H * 0.5f + 40, W, 30), "Press R to play again", new GUIStyle(label) { alignment = TextAnchor.MiddleCenter });
+                MenuUI.Center);
+            int t = Mathf.FloorToInt(gm.GameTime);
+            GUI.Label(new Rect(panel.x, panel.y + 100, panel.width, 22),
+                $"<size=13>{GameSettings.MapNames[(int)GameSettings.Map]} · {GameSettings.Difficulty} · {t / 60}:{t % 60:00} played</size>",
+                MenuUI.Center);
+
+            // Stats table
+            string[] heads = { "House", "Trained", "Lost", "Kills", "Buildings lost", "Gathered" };
+            float[] cols = { 0, 250, 345, 430, 515, 640 };
+            float x = panel.x + 30, y = panel.y + 140;
+            for (int c = 0; c < heads.Length; c++)
+                GUI.Label(new Rect(x + cols[c], y, 140, 24), $"<b>{heads[c]}</b>", MenuUI.Header);
+            y += 32;
+            foreach (var f in gm.Factions)
+            {
+                MenuUI.Box(new Rect(x - 8, y - 2, panel.width - 44, 28), new Color(1, 1, 1, f.IsPlayer ? 0.08f : 0.03f));
+                MenuUI.Box(new Rect(x, y + 4, 12, 18), f.Color);
+                string name = f.Name + (f.IsPlayer ? " (you)" : "") + (f.Defeated ? "  <i>fallen</i>" : "");
+                string[] vals = { name, f.UnitsTrained.ToString(), f.UnitsLost.ToString(), f.Kills.ToString(),
+                                  f.BuildingsLost.ToString(), f.ResourcesGathered.ToString() };
+                GUI.Label(new Rect(x + 20, y, 230, 26), vals[0], MenuUI.Label);
+                for (int c = 1; c < vals.Length; c++)
+                    GUI.Label(new Rect(x + cols[c], y, 120, 26), vals[c], MenuUI.Label);
+                y += 32;
+            }
+
+            float by = panel.yMax - 70;
+            if (MenuUI.Click(new Rect(panel.center.x - 250, by, 240, 46), "<b>Play again</b> (R)")) gm.Restart();
+            if (MenuUI.Click(new Rect(panel.center.x + 10, by, 240, 46), "Main menu")) gm.Restart(toMenu: true);
         }
 
         void DrawHealthBars(PlayerController pc)

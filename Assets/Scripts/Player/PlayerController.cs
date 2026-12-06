@@ -47,6 +47,7 @@ namespace Crownfall
         {
             var gm = GameManager.Instance;
             if (gm == null || gm.IsGameOver) { CancelPlacement(); return; }
+            if (gm.IsPaused) return;
 
             // Drop dead things, and enemies that just vanished into the fog.
             for (int i = Selected.Count - 1; i >= 0; i--)
@@ -330,7 +331,12 @@ namespace Crownfall
 
         void HandleHotkeys()
         {
-            if (GameInput.Pressed(GKey.Escape)) ClearSelection();
+            if (GameInput.Pressed(GKey.Escape))
+            {
+                // Esc first lets go of the selection; with nothing selected it opens the pause menu.
+                if (Selected.Count > 0) ClearSelection();
+                else if (PauseMenu.Instance != null) PauseMenu.Instance.Open();
+            }
 
             if (HasPeasantsSelected)
             {

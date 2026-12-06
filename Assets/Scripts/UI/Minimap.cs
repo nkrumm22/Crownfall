@@ -47,6 +47,8 @@ namespace Crownfall
             for (int z = 0; z < res; z++)
                 for (int x = 0; x < res; x++)
                     pixels[z * res + x] = NavGrid.IsBlockedCell(x, z) ? Forest : Grass;
+            foreach (var w in Water.Areas)
+                FillRect(new Vector3(w.center.x, 0, w.center.y), w.width * 0.5f, w.height * 0.5f, Water.WaterColor);
 
             foreach (var n in ResourceNode.All)
                 if (n != null && n.Type == ResourceType.Gold && n.VisibleToPlayer) Square(n.Position, 2, Gold);

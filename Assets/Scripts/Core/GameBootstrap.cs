@@ -24,19 +24,29 @@ namespace Crownfall
 
         void Awake()
         {
+            SoundManager.Ensure();
+            if (GameSettings.ShowMenu)
+            {
+                // First launch (or "Main Menu" was chosen): show the title screen instead of a game.
+                MainMenu.Show(gameObject);
+                return;
+            }
+
             Random.InitState(randomSeed);
             NavGrid.Init(GameData.MapSize);
+            Water.Clear();
 
-            SoundManager.Ensure();
             var gm = gameObject.AddComponent<GameManager>();
             CreateGround();
-            CreateLight();
+            SetupLighting();
 
-            Vector3 playerKeep = new Vector3(-45, 0, -45);
+            Vector3 playerKeep = KeepSpots[0];
             CreateBase(gm.Player, playerKeep, new Vector2(1, 1));
-            CreateBase(gm.Rivals[0], new Vector3(45, 0, 45), new Vector2(-1, -1));
-            CreateBase(gm.Rivals[1], new Vector3(45, 0, -45), new Vector2(-1, 1));
-            CreateMiddle();
+            Vector2[] mirrors = { new Vector2(-1, -1), new Vector2(-1, 1) };
+            for (int i = 0; i < gm.Rivals.Count; i++)
+                CreateBase(gm.Rivals[i], KeepSpots[i + 1], mirrors[i]);
+            if (GameSettings.Map == MapId.Riverlands) CreateRiverlands();
+            else CreateMiddle();
             ScatterDecorations();
 
             var cam = CreateCamera();
@@ -45,6 +55,7 @@ namespace Crownfall
             gameObject.AddComponent<FogOfWar>();
             gameObject.AddComponent<PlayerController>();
             gameObject.AddComponent<HUD>();
+            gameObject.AddComponent<PauseMenu>();
             foreach (var rival in gm.Rivals)
                 gameObject.AddComponent<EnemyAI>().Init(rival);
         }
@@ -75,13 +86,15 @@ namespace Crownfall
                 var p = new Vector3(Random.Range(-half, half), 0, Random.Range(-half, half));
                 bool nearBase = false;
                 foreach (var k in KeepSpots) if (Vector3.Distance(p, k) < 11f) nearBase = true;
+                foreach (var b in bridges) if (Vector3.Distance(p, b) < 6f) nearBase = true;
                 if (nearBase) continue;
                 if (!NavGrid.IsWalkable(p)) continue;
                 Models.Decoration(scenery, p);
             }
         }
 
-        void CreateLight()
+        /// <summary>Sun and sky light. Public so the main menu can use it too.</summary>
+        public static void SetupLighting()
         {
             // Soft sky/ground ambient light so shadows aren't pitch black
             RenderSettings.ambientMode = UnityEngine.Rendering.AmbientMode.Trilight;
@@ -116,6 +129,7 @@ namespace Crownfall
             cam.farClipPlane = 400f;
             var ctrl = cam.GetComponent<RTSCameraController>();
             if (ctrl == null) ctrl = cam.gameObject.AddComponent<RTSCameraController>();
+            ctrl.enabled = true; // the main menu switches it off while it circles the camera
             return ctrl;
         }
 
@@ -168,6 +182,56 @@ namespace Crownfall
                 foreach (var k in KeepSpots) if (Vector3.Distance(p, k) < 20f) nearBase = true;
                 if (nearBase) continue;
                 if (Mathf.Abs(p.x - p.z) < 10f || Mathf.Abs(p.x + p.z) < 10f || Mathf.Abs(p.z + 45f) < 6f) continue;
+                if (GameManager.IsAreaFree(p, 0.6f)) ResourceNode.CreateTree(p);
+            }
+        }
+
+        readonly System.Collections.Generic.List<Vector3> bridges = new System.Collections.Generic.List<Vector3>();
+
+        /// <summary>
+        /// Riverlands: two rivers cross in a lake at the centre, cutting the map into four quarters.
+        /// Each river has two bridges, so armies have to funnel through them.
+        /// </summary>
+        void CreateRiverlands()
+        {
+            const float E = 70f;   // map edge
+            const float R = 3f;    // half the river's width
+            const float B = 35f;   // bridge distance from the centre
+            const float G = 3.5f;  // half the bridge gap
+
+            // East-west river (z = 0) and north-south river (x = 0), each broken at two bridges.
+            Water.Add(scenery, -E, -R, -B - G, R); Water.Add(scenery, -B + G, -R, B - G, R); Water.Add(scenery, B + G, -R, E, R);
+            Water.Add(scenery, -R, -E, R, -B - G); Water.Add(scenery, -R, -B + G, R, B - G); Water.Add(scenery, -R, B + G, R, E);
+            Water.Add(scenery, -8f, -8f, 8f, 8f); // the lake where they meet
+
+            Water.Bridge(scenery, new Vector3(-B, 0, 0), 2 * R + 2f, 2 * G, alongX: false);
+            Water.Bridge(scenery, new Vector3(B, 0, 0), 2 * R + 2f, 2 * G, alongX: false);
+            Water.Bridge(scenery, new Vector3(0, 0, -B), 2 * R + 2f, 2 * G, alongX: true);
+            Water.Bridge(scenery, new Vector3(0, 0, B), 2 * R + 2f, 2 * G, alongX: true);
+            bridges.AddRange(new[] { new Vector3(-B, 0, 0), new Vector3(B, 0, 0), new Vector3(0, 0, -B), new Vector3(0, 0, B) });
+
+            // A rich gold mine in each quarter near the lake, and one in the empty north-west corner.
+            ResourceNode.CreateGoldMine(new Vector3(-15, 0, 15), 3500);
+            ResourceNode.CreateGoldMine(new Vector3(15, 0, 15), 3500);
+            ResourceNode.CreateGoldMine(new Vector3(15, 0, -15), 3500);
+            ResourceNode.CreateGoldMine(new Vector3(-15, 0, -15), 3500);
+            ResourceNode.CreateGoldMine(new Vector3(-45, 0, 45), 3000);
+
+            Forest(new Vector3(-28, 0, 24), 4, 3);
+            Forest(new Vector3(24, 0, -28), 3, 4);
+            Forest(new Vector3(26, 0, 24), 3, 3);
+            Forest(new Vector3(-24, 0, -26), 3, 3);
+            Forest(new Vector3(-58, 0, 22), 3, 5);
+            Forest(new Vector3(-22, 0, 58), 5, 3);
+
+            float half = GameManager.HalfMap - 3f;
+            for (int i = 0; i < 80; i++)
+            {
+                var p = new Vector3(Random.Range(-half, half), 0, Random.Range(-half, half));
+                bool keepClear = false;
+                foreach (var k in KeepSpots) if (Vector3.Distance(p, k) < 20f) keepClear = true;
+                foreach (var b in bridges) if (Vector3.Distance(p, b) < 10f) keepClear = true; // don't plug the bridges
+                if (keepClear) continue;
                 if (GameManager.IsAreaFree(p, 0.6f)) ResourceNode.CreateTree(p);
             }
         }
