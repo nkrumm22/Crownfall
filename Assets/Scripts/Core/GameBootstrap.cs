@@ -40,6 +40,7 @@ namespace Crownfall
             var cam = CreateCamera();
             cam.FocusOn(playerKeep + new Vector3(6, 0, 6));
 
+            gameObject.AddComponent<FogOfWar>();
             gameObject.AddComponent<PlayerController>();
             gameObject.AddComponent<HUD>();
             gameObject.AddComponent<EnemyAI>().Init(gm.Enemy, gm.Player);

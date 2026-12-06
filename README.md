@@ -23,6 +23,8 @@ All art is placeholder: units and buildings are built from Unity's basic shapes
 - **Resource gathering**: peasants walk to a gold mine or tree, fill up, carry the load back to the Keep, and repeat on their own.
 - **Building**: pick a building, place it, and peasants build it up over time.
 - **Pathfinding**: units plan routes around buildings, forests and gold mines (A* on a grid), and steer around other units standing in their way.
+- **Fog of war**: you only see what your units and buildings can see. Unexplored land is black, places you've been are dimmed, and enemy units hide outside your sight. Enemy buildings stay on the map once spotted.
+- **Minimap** in the bottom-left corner: left-click or drag to move the camera, right-click to send selected units.
 - **Combat**: melee and ranged attacks, health bars, units fight back and auto-attack enemies that come close.
 - **AI opponent**: runs its own economy, follows a build order, trains an army, defends its base and sends bigger attack waves over time (the first wave comes after about 3½ minutes).
 - **Win / lose**: a house is defeated when it has no buildings left. Press **R** to play again.
@@ -60,6 +62,7 @@ Tip: in the Game view, set **Play Maximized** (or pick a large resolution) so th
 | Set a rally point | Select a Barracks/Stable/Keep and right-click the ground |
 | Move the camera | **WASD**, arrow keys, or push the mouse to the screen edge |
 | Zoom | Mouse wheel |
+| Look somewhere / send units far away | Left-click / right-click the minimap |
 | Jump to your Keep | **Space** |
 | Cancel / deselect | **Esc** or right-click |
 | Place several buildings | Hold **Shift** while placing |
@@ -91,11 +94,14 @@ Assets/
       Projectile.cs      Arrows
     Navigation/
       NavGrid.cs         The walkable/blocked grid and A* pathfinding
+    Visibility/
+      FogOfWar.cs        Which parts of the map you can see, and hiding enemies in the fog
     Player/
       PlayerController.cs  Selection, right-click orders, building placement, hotkeys
       RTSCameraController.cs  The top-down camera
     UI/
       HUD.cs             Resource bar, selection panel, buttons, health bars, end screen
+      Minimap.cs         The minimap
     AI/
       EnemyAI.cs         The computer opponent
   Editor/
@@ -114,12 +120,13 @@ Assets/
 
 - Pathfinding is grid-based and units only avoid each other locally, so big armies in tight gaps
   can still jostle a bit.
-- No fog of war, minimap, sound, or saving yet.
+- The AI opponent ignores fog of war (it always knows where you are).
+- No sound or saving yet.
+- To see the whole map while testing, select `Crownfall Game` during Play and untick **Fog Enabled** on the Fog Of War component.
 - The UI uses Unity's simple built-in `OnGUI` system; a later version could move to UI Toolkit or uGUI.
 
 ## Ideas for next steps
 
 1. Real 3D models and animations (the Unity Asset Store has free medieval packs).
-2. Fog of war and a minimap.
-3. More units (siege engines), upgrades, and a population/farm system.
-4. A main menu and difficulty settings.
+2. More units (siege engines), upgrades, and a population/farm system.
+3. A main menu and difficulty settings.

@@ -27,6 +27,9 @@ namespace Crownfall
         bool blocksGrid;
 
         public Vector3? RallyPoint { get; set; }
+
+        /// <summary>Has the human player ever spotted this (enemy) building? Then it stays on the map.</summary>
+        public bool SeenByPlayer { get; set; }
         public int QueueCount => queue.Count;
         public IReadOnlyList<UnitType> Queue => queue;
         public float TrainProgress01 => queue.Count == 0 ? 0f : trainTimer / GameData.Units[queue[0]].TrainTime;

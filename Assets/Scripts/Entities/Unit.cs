@@ -512,7 +512,10 @@ namespace Crownfall
         void UpdateCarryVisual()
         {
             if (CarryAmount > 0 && carryVisual == null)
+            {
                 carryVisual = Shapes.Part(PrimitiveType.Cube, transform, new Vector3(0, 1.1f, -0.35f), Vector3.one * 0.3f, Color.white);
+                carryVisual.GetComponent<Renderer>().enabled = VisibleToPlayer;
+            }
             if (carryVisual != null)
             {
                 carryVisual.SetActive(CarryAmount > 0);
