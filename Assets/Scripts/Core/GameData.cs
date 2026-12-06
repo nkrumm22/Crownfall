@@ -55,7 +55,7 @@ namespace Crownfall
         public static readonly Dictionary<UnitType, UnitStats> Units = new Dictionary<UnitType, UnitStats>
         {
             { UnitType.Peasant, new UnitStats {
-                Name = "Peasant", MaxHealth = 40, Damage = 3, Range = 0.6f, AttackCooldown = 1.2f,
+                Name = "Peasant", MaxHealth = 40, Damage = 3, Range = 0.8f, AttackCooldown = 1.2f,
                 Speed = 4.5f, Sight = 6, AutoAcquire = false, CostGold = 50, CostWood = 0,
                 TrainTime = 8, Radius = 0.35f, Hotkey = "Z" } },
             { UnitType.Spearman, new UnitStats {

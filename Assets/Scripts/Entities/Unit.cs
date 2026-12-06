@@ -110,6 +110,7 @@ namespace Crownfall
         public void OrderMove(Vector3 point)
         {
             Order = UnitOrder.Move; moveTarget = point; attackTarget = null;
+            ResetPath();
         }
 
         /// <summary>Walk to a point, but fight any enemy met on the way.</summary>
@@ -117,12 +118,14 @@ namespace Crownfall
         {
             if (IsPeasant) { OrderMove(point); return; }
             Order = UnitOrder.AttackMove; moveTarget = point; attackTarget = null;
+            ResetPath();
         }
 
         public void OrderAttack(Entity target)
         {
             if (target == null || !IsEnemyOf(target)) return;
             Order = UnitOrder.Attack; attackTarget = target;
+            ResetPath();
         }
 
         public void OrderGather(ResourceNode node)
@@ -130,6 +133,7 @@ namespace Crownfall
             if (!IsPeasant || node == null) return;
             if (CarryAmount > 0 && CarryType != node.Type) CarryAmount = 0; // switched resource: drop the old load
             gatherNode = node;
+            ResetPath();
             Order = CarryAmount >= GameData.PeasantCarryAmount ? UnitOrder.ReturnCargo : UnitOrder.Gather;
             UpdateCarryVisual();
         }
@@ -139,6 +143,7 @@ namespace Crownfall
             if (!IsPeasant || building == null || building.IsComplete) return;
             buildTarget = building;
             Order = UnitOrder.Build;
+            ResetPath();
         }
 
         public void OrderReturnCargo()
@@ -229,10 +234,14 @@ namespace Crownfall
             }
 
             float dist = FlatDistance(Position, gatherNode.Position) - Radius - gatherNode.Radius;
-            if (dist > 0.4f)
+            if (dist > InteractReach)
             {
-                MoveTowards(gatherNode.Position, 0f, null, gatherNode.Radius);
-                return;
+                bool closestPossible = MoveTowards(gatherNode.Position, 0f, null, gatherNode.Radius);
+                if (!closestPossible) return;
+                // Couldn't reach this one (e.g. deep inside a forest): switch to the nearest tree we're next to.
+                var nearer = ResourceNode.FindNearest(gatherNode.Type, Position, 2.5f);
+                if (nearer != null && nearer != gatherNode) { gatherNode = nearer; ResetPath(); return; }
+                // Otherwise we're as close as anyone can get, so start working.
             }
 
             Face(gatherNode.Position);
@@ -256,7 +265,7 @@ namespace Crownfall
             var dropOff = Faction.NearestDropOff(Position);
             if (dropOff == null || CarryAmount <= 0) { Order = UnitOrder.Idle; return; }
 
-            if (EdgeDistanceTo(dropOff) > 0.5f)
+            if (EdgeDistanceTo(dropOff) > InteractReach)
             {
                 MoveTowards(dropOff.Position, 0f, dropOff);
                 return;
@@ -283,7 +292,7 @@ namespace Crownfall
                 buildTarget = null;
                 return;
             }
-            if (EdgeDistanceTo(buildTarget) > 0.5f)
+            if (EdgeDistanceTo(buildTarget) > InteractReach)
             {
                 MoveTowards(buildTarget.Position, 0f, buildTarget);
                 return;
@@ -305,40 +314,149 @@ namespace Crownfall
 
         // ---------- Movement ----------
 
+        /// <summary>How close (edge to edge) a peasant must be to gather, build or drop off.</summary>
+        const float InteractReach = 1.0f;
+
+        // Pathfinding state
+        readonly System.Collections.Generic.List<Vector3> path = new System.Collections.Generic.List<Vector3>();
+        int pathIndex;
+        Vector3 pathGoal;
+        int pathVersion = -1;
+        float repathTimer;
+        float stuckTimer;
+        Vector3 stuckCheckPos;
+        bool isStuck;
+
         /// <summary>
-        /// Step toward a point. Returns true once we are within stopDistance.
-        /// "ignore" is the building we are walking up to (so we do not get pushed away from it).
+        /// Step toward a point, following a path around obstacles.
+        /// Returns true once we are within stopDistance, or as close as we can get.
+        /// "ignore" is the building we are walking up to (so we are not pushed away from it).
         /// </summary>
         bool MoveTowards(Vector3 target, float stopDistance, Entity ignore = null, float targetRadius = 0f)
         {
             Vector3 pos = transform.position;
             Vector3 to = target - pos; to.y = 0f;
             float dist = to.magnitude - targetRadius;
-            if (dist <= stopDistance) return true;
+            if (dist <= stopDistance) { path.Clear(); return true; }
 
-            Vector3 dir = to.normalized;
-            float step = Mathf.Min(Stats.Speed * Time.deltaTime, dist);
+            // Re-plan when the target moved, the map changed, or we got stuck.
+            repathTimer -= Time.deltaTime;
+            TrackStuck();
+            bool targetMoved = (target - pathGoal).sqrMagnitude > 2.25f; // more than 1.5 m
+            bool mapChanged = pathVersion != NavGrid.Version;
+            if (repathTimer <= 0f && (path.Count == 0 || targetMoved || mapChanged || isStuck))
+            {
+                PlanPath(target);
+                repathTimer = 0.35f + Random.Range(0f, 0.15f); // spread the work over several frames
+            }
+            else if (path.Count == 0)
+            {
+                path.Add(target); // until the next plan, head straight there
+                pathIndex = 0;
+            }
+
+            // Pick the current waypoint; skip ones we have reached.
+            while (pathIndex < path.Count - 1 && FlatDistance(pos, path[pathIndex]) < 0.4f) pathIndex++;
+            Vector3 waypoint = path[Mathf.Min(pathIndex, path.Count - 1)];
+
+            // The target is unreachable (e.g. inside a forest) and we're at the closest spot: call it done.
+            bool atLastWaypoint = pathIndex >= path.Count - 1 && FlatDistance(pos, waypoint) < 0.25f;
+            if (atLastWaypoint && FlatDistance(waypoint, target) > 0.5f) return true;
+
+            Vector3 dir = waypoint - pos; dir.y = 0f;
+            float wpDist = dir.magnitude;
+            if (wpDist < 0.001f) return false;
+            dir /= wpDist;
+            dir = AvoidUnits(dir);
+
+            float step = Mathf.Min(Stats.Speed * Time.deltaTime, wpDist);
             Vector3 next = pos + dir * step;
             next = PushOutOfObstacles(next, ignore);
             next.y = 0f;
-            next = GameManager.ClampToMap(next);
-            transform.position = next;
-            Face(target);
+            transform.position = GameManager.ClampToMap(next);
+            Face(pos + dir);
             return false;
         }
 
-        /// <summary>Very simple obstacle avoidance: never stand inside a building or resource.</summary>
+        void PlanPath(Vector3 target)
+        {
+            pathGoal = target;
+            pathVersion = NavGrid.Version;
+            pathIndex = 0;
+            path.Clear();
+            isStuck = false;
+            stuckTimer = 0f;
+            stuckCheckPos = transform.position;
+
+            // Straight line is clear? Then no need to search.
+            if (NavGrid.LineClear(transform.position, target)) { path.Add(target); return; }
+            if (!NavGrid.FindPath(transform.position, target, path)) path.Add(target);
+        }
+
+        /// <summary>Checked every frame we try to move: did we get anywhere in the last second?</summary>
+        void TrackStuck()
+        {
+            stuckTimer += Time.deltaTime;
+            if (stuckTimer < 1f) return;
+            isStuck = FlatDistance(transform.position, stuckCheckPos) < 0.3f;
+            stuckTimer = 0f;
+            stuckCheckPos = transform.position;
+        }
+
+        /// <summary>Forget the current route so the next move plans a fresh one.</summary>
+        void ResetPath()
+        {
+            path.Clear();
+            pathIndex = 0;
+            repathTimer = 0f;
+            isStuck = false;
+        }
+
+        /// <summary>
+        /// Steer around units standing in our way (idle soldiers, working peasants) instead of
+        /// pushing straight through them.
+        /// </summary>
+        Vector3 AvoidUnits(Vector3 dir)
+        {
+            Vector3 steer = Vector3.zero;
+            const float lookAhead = 1.8f;
+            foreach (var other in Active)
+            {
+                if (other == this || other == null) continue;
+                Vector3 d = other.transform.position - transform.position; d.y = 0f;
+                float dist = d.magnitude;
+                float min = Radius + other.Radius + 0.2f;
+                if (dist > lookAhead + min || dist < 0.001f) continue;
+                float ahead = Vector3.Dot(d, dir);
+                if (ahead <= 0f) continue; // behind us
+                // Units walking the same way as us are not obstacles, just traffic.
+                if (other.path.Count > 0 && other.Order != UnitOrder.Idle && Vector3.Dot(other.transform.forward, dir) > 0.7f) continue;
+                Vector3 lateral = d - dir * ahead;
+                if (lateral.magnitude > min) continue; // we'd pass beside it anyway
+                // Turn away from the side the obstacle is on.
+                Vector3 right = new Vector3(dir.z, 0, -dir.x);
+                float sideSign = Vector3.Dot(lateral, right) > 0f ? -1f : 1f;
+                float weight = 1f - Mathf.Clamp01(ahead / (lookAhead + min));
+                steer += right * sideSign * weight * 1.5f;
+            }
+            if (steer == Vector3.zero) return dir;
+            Vector3 result = (dir + steer).normalized;
+            // Don't steer into a wall.
+            return NavGrid.IsWalkable(transform.position + result * 0.6f) ? result : dir;
+        }
+
+        /// <summary>Safety net: never end up standing inside a building or resource.</summary>
         Vector3 PushOutOfObstacles(Vector3 p, Entity ignore)
         {
             foreach (var b in Building.Active)
             {
                 if (b == null || b == ignore) continue;
-                p = PushOut(p, b.Position, b.Radius * 0.95f + Radius);
+                p = PushOutOfRect(p, b.Position, b.Stats.Size.x * 0.5f + Radius, b.Stats.Size.z * 0.5f + Radius);
             }
             foreach (var n in ResourceNode.All)
             {
                 if (n == null || n == gatherNode) continue;
-                p = PushOut(p, n.Position, n.Radius + Radius);
+                p = PushOut(p, n.Position, n.Radius * 0.8f + Radius);
             }
             return p;
         }
@@ -350,6 +468,17 @@ namespace Crownfall
             if (m >= minDist) return p;
             if (m < 0.001f) d = Vector3.right; else d /= m;
             return new Vector3(center.x, p.y, center.z) + d * minDist;
+        }
+
+        static Vector3 PushOutOfRect(Vector3 p, Vector3 c, float hx, float hz)
+        {
+            float dx = p.x - c.x, dz = p.z - c.z;
+            if (Mathf.Abs(dx) >= hx || Mathf.Abs(dz) >= hz) return p;
+            // Inside: leave through the nearest side.
+            float px = hx - Mathf.Abs(dx), pz = hz - Mathf.Abs(dz);
+            if (px < pz) p.x = c.x + Mathf.Sign(dx == 0 ? 1 : dx) * hx;
+            else p.z = c.z + Mathf.Sign(dz == 0 ? 1 : dz) * hz;
+            return p;
         }
 
         /// <summary>Keeps units from stacking on the exact same spot.</summary>
@@ -366,7 +495,11 @@ namespace Crownfall
                 else if (m <= 0.0001f) push += new Vector3(Random.Range(-1f, 1f), 0, Random.Range(-1f, 1f)) * 0.05f;
             }
             if (push != Vector3.zero)
-                transform.position = GameManager.ClampToMap(transform.position + push * Mathf.Min(1f, 8f * Time.deltaTime));
+            {
+                Vector3 next = GameManager.ClampToMap(transform.position + push * Mathf.Min(1f, 8f * Time.deltaTime));
+                // Don't get shoved into a tree or wall (unless we're already stuck in one).
+                if (NavGrid.IsWalkable(next) || !NavGrid.IsWalkable(transform.position)) transform.position = next;
+            }
         }
 
         void Face(Vector3 point)
