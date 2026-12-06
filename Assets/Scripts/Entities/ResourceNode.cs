@@ -50,9 +50,7 @@ namespace Crownfall
             node.BlockGrid(1.4f);
             var col = go.AddComponent<BoxCollider>();
             col.size = new Vector3(3f, 2f, 3f); col.center = new Vector3(0, 1f, 0);
-            Shapes.Part(PrimitiveType.Cube, go.transform, new Vector3(0, 0.8f, 0), new Vector3(3f, 1.6f, 3f), new Color(0.45f, 0.42f, 0.4f));
-            Shapes.Part(PrimitiveType.Cube, go.transform, new Vector3(0.4f, 1.7f, 0.3f), new Vector3(1.2f, 0.6f, 1.1f), new Color(1f, 0.82f, 0.1f));
-            Shapes.Part(PrimitiveType.Cube, go.transform, new Vector3(-0.7f, 1.6f, -0.5f), new Vector3(0.7f, 0.5f, 0.7f), new Color(1f, 0.82f, 0.1f));
+            Models.BuildGoldMine(go.transform);
             return node;
         }
 
@@ -65,10 +63,7 @@ namespace Crownfall
             node.BlockGrid(0.45f);
             var col = go.AddComponent<CapsuleCollider>();
             col.radius = 0.7f; col.height = 4f; col.center = new Vector3(0, 2f, 0);
-            float h = Random.Range(0.85f, 1.25f);
-            Shapes.Part(PrimitiveType.Cylinder, go.transform, new Vector3(0, 0.8f * h, 0), new Vector3(0.35f, 0.8f * h, 0.35f), new Color(0.4f, 0.27f, 0.15f));
-            Shapes.Part(PrimitiveType.Sphere, go.transform, new Vector3(0, 2.3f * h, 0), new Vector3(1.6f, 2f, 1.6f) * h,
-                new Color(0.15f, Random.Range(0.4f, 0.55f), 0.15f));
+            Models.BuildTree(go.transform);
             return node;
         }
 

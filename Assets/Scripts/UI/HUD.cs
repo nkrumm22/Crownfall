@@ -253,7 +253,7 @@ namespace Crownfall
                             || (e is Building b && !b.IsComplete);
                 if (!show) continue;
 
-                float height = building ? ((Building)e).Stats.Size.y + 1.2f : 2.6f;
+                float height = building ? ((Building)e).Stats.ModelHeight * ((Building)e).BuildProgress01Visual + 0.8f : (e is Unit un && un.Type == UnitType.Knight ? 2.9f : 2.5f);
                 Vector3 sp = cam.WorldToScreenPoint(e.Position + Vector3.up * height);
                 if (sp.z <= 0) continue;
                 float w = building ? 70f : 34f, h = 5f;

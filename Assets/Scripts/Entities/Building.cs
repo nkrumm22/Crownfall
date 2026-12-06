@@ -15,6 +15,8 @@ namespace Crownfall
         public BuildingType Type { get; private set; }
         public BuildingStats Stats { get; private set; }
         public bool IsComplete { get; private set; }
+        /// <summary>How tall the model currently is (0.12 for a fresh foundation, 1 when finished).</summary>
+        public float BuildProgress01Visual => Mathf.Lerp(0.12f, 1f, BuildProgress01);
         public float BuildProgress01 => Stats.BuildTime <= 0 ? 1f : Mathf.Clamp01(buildProgress / Stats.BuildTime);
 
         public override string DisplayName => IsComplete ? Stats.Name : $"{Stats.Name} (under construction)";
@@ -71,39 +73,8 @@ namespace Crownfall
             }
         }
 
-        /// <summary>Placeholder art from boxes and cylinders. Also used for the placement ghost.</summary>
-        public static void BuildModel(Transform parent, BuildingType type, Color c)
-        {
-            var s = GameData.Buildings[type].Size;
-            var stone = new Color(0.62f, 0.6f, 0.56f);
-            var wood = new Color(0.5f, 0.35f, 0.2f);
-            var roof = Shapes.Darker(c, 0.7f);
-            switch (type)
-            {
-                case BuildingType.Keep:
-                    Shapes.Part(PrimitiveType.Cube, parent, new Vector3(0, s.y * 0.5f, 0), s, stone);
-                    Shapes.Part(PrimitiveType.Cube, parent, new Vector3(0, s.y + 1.2f, 0), new Vector3(2.5f, 2.4f, 2.5f), stone);
-                    foreach (var corner in new[] { new Vector3(1, 0, 1), new Vector3(-1, 0, 1), new Vector3(1, 0, -1), new Vector3(-1, 0, -1) })
-                        Shapes.Part(PrimitiveType.Cylinder, parent, new Vector3(corner.x * s.x * 0.5f, s.y * 0.6f, corner.z * s.z * 0.5f), new Vector3(1.2f, s.y * 0.6f, 1.2f), stone);
-                    Shapes.Part(PrimitiveType.Cube, parent, new Vector3(0, s.y + 3.2f, 0), new Vector3(0.1f, 1.6f, 0.1f), wood); // flag pole
-                    Shapes.Part(PrimitiveType.Cube, parent, new Vector3(0.45f, s.y + 3.6f, 0), new Vector3(0.8f, 0.5f, 0.05f), c); // banner
-                    break;
-                case BuildingType.Barracks:
-                    Shapes.Part(PrimitiveType.Cube, parent, new Vector3(0, s.y * 0.5f, 0), s, wood);
-                    Shapes.Part(PrimitiveType.Cube, parent, new Vector3(0, s.y + 0.4f, 0), new Vector3(s.x + 0.2f, 0.8f, s.z + 0.2f), roof);
-                    Shapes.Part(PrimitiveType.Cube, parent, new Vector3(0, 0.7f, s.z * 0.5f), new Vector3(1.2f, 1.4f, 0.1f), Shapes.Darker(wood)); // door
-                    break;
-                case BuildingType.Stable:
-                    Shapes.Part(PrimitiveType.Cube, parent, new Vector3(0, s.y * 0.5f, 0), s, new Color(0.6f, 0.45f, 0.25f));
-                    Shapes.Part(PrimitiveType.Cube, parent, new Vector3(0, s.y + 0.3f, 0), new Vector3(s.x + 0.3f, 0.6f, s.z + 0.3f), roof);
-                    Shapes.Part(PrimitiveType.Cube, parent, new Vector3(0, 0.5f, s.z * 0.5f + 0.6f), new Vector3(s.x, 1f, 0.1f), wood); // fence
-                    break;
-                case BuildingType.Watchtower:
-                    Shapes.Part(PrimitiveType.Cylinder, parent, new Vector3(0, s.y * 0.5f, 0), new Vector3(s.x, s.y * 0.5f, s.z), stone);
-                    Shapes.Part(PrimitiveType.Cube, parent, new Vector3(0, s.y + 0.3f, 0), new Vector3(s.x + 0.6f, 0.6f, s.z + 0.6f), roof);
-                    break;
-            }
-        }
+        /// <summary>The building's low-poly model. Also used for the placement ghost.</summary>
+        public static void BuildModel(Transform parent, BuildingType type, Color c) => Models.BuildBuilding(type, c, parent);
 
         protected override void OnEnable() { base.OnEnable(); Active.Add(this); }
 
@@ -147,7 +118,7 @@ namespace Crownfall
 
         void UpdateModelScale()
         {
-            if (model != null) model.localScale = new Vector3(1f, Mathf.Lerp(0.12f, 1f, BuildProgress01), 1f);
+            if (model != null) model.localScale = new Vector3(1f, BuildProgress01Visual, 1f);
         }
 
         // ---------- Training ----------

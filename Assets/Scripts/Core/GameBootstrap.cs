@@ -36,6 +36,7 @@ namespace Crownfall
             CreateBase(gm.Player, playerKeep, 1f);
             CreateBase(gm.Enemy, enemyKeep, -1f);
             CreateMiddle();
+            ScatterDecorations();
 
             var cam = CreateCamera();
             cam.FocusOn(playerKeep + new Vector3(6, 0, 6));
@@ -51,18 +52,52 @@ namespace Crownfall
             var ground = GameObject.CreatePrimitive(PrimitiveType.Plane);
             ground.name = "Ground";
             ground.transform.localScale = new Vector3(GameData.MapSize / 10f, 1f, GameData.MapSize / 10f);
-            Shapes.Paint(ground, new Color(0.33f, 0.5f, 0.25f));
+            Shapes.Paint(ground, new Color(0.36f, 0.52f, 0.27f));
+            var paint = ground.GetComponent<Renderer>().material;
+            if (paint.HasProperty("_Glossiness")) paint.SetFloat("_Glossiness", 0f);
+            if (paint.HasProperty("_Smoothness")) paint.SetFloat("_Smoothness", 0f);
+
+            // Scenery is parented to the ground so it is cleaned up with it on restart.
+            scenery = new GameObject("Scenery").transform;
+            scenery.SetParent(ground.transform, true);
+            var earth = new Color(0.52f, 0.43f, 0.3f);
+            Models.GroundPatch(scenery, new Vector3(-45, 0, -45), 10f, earth);
+            Models.GroundPatch(scenery, new Vector3(45, 0, 45), 10f, earth);
+        }
+
+        Transform scenery;
+
+        /// <summary>Little rocks, bushes and flowers so the grass isn't empty. Purely decorative.</summary>
+        void ScatterDecorations()
+        {
+            float half = GameManager.HalfMap - 2f;
+            for (int i = 0; i < 260; i++)
+            {
+                var p = new Vector3(Random.Range(-half, half), 0, Random.Range(-half, half));
+                if (Vector3.Distance(p, new Vector3(-45, 0, -45)) < 11f) continue;
+                if (Vector3.Distance(p, new Vector3(45, 0, 45)) < 11f) continue;
+                if (!NavGrid.IsWalkable(p)) continue;
+                Models.Decoration(scenery, p);
+            }
         }
 
         void CreateLight()
         {
+            // Soft sky/ground ambient light so shadows aren't pitch black
+            RenderSettings.ambientMode = UnityEngine.Rendering.AmbientMode.Trilight;
+            RenderSettings.ambientSkyColor = new Color(0.62f, 0.68f, 0.78f);
+            RenderSettings.ambientEquatorColor = new Color(0.5f, 0.52f, 0.48f);
+            RenderSettings.ambientGroundColor = new Color(0.3f, 0.28f, 0.24f);
+
             foreach (var l in FindObjectsByType<Light>(FindObjectsSortMode.None))
                 if (l.type == LightType.Directional) return; // scene already has a sun
             var go = new GameObject("Sun");
             var light = go.AddComponent<Light>();
             light.type = LightType.Directional;
-            light.intensity = 1.1f;
+            light.intensity = 1.15f;
+            light.color = new Color(1f, 0.96f, 0.88f);     // warm afternoon sun
             light.shadows = LightShadows.Soft;
+            light.shadowStrength = 0.7f;
             go.transform.rotation = Quaternion.Euler(50f, -30f, 0f);
         }
 
