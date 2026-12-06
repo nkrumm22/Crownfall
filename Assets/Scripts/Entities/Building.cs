@@ -24,6 +24,7 @@ namespace Crownfall
         float trainTimer;
         float attackTimer;
         Transform model;
+        bool blocksGrid;
 
         public Vector3? RallyPoint { get; set; }
         public int QueueCount => queue.Count;
@@ -51,6 +52,9 @@ namespace Crownfall
             var box = gameObject.AddComponent<BoxCollider>();
             box.size = Stats.Size;
             box.center = new Vector3(0, Stats.Size.y * 0.5f, 0);
+
+            NavGrid.AddRect(transform.position, Stats.Size.x * 0.5f, Stats.Size.z * 0.5f, +1);
+            blocksGrid = true;
 
             model = new GameObject("Model").transform;
             model.SetParent(transform, false);
@@ -105,6 +109,19 @@ namespace Crownfall
             base.OnDisable();
             Active.Remove(this);
             if (Faction != null) Faction.Buildings.Remove(this);
+            if (blocksGrid)
+            {
+                NavGrid.AddRect(transform.position, Stats.Size.x * 0.5f, Stats.Size.z * 0.5f, -1);
+                blocksGrid = false;
+            }
+        }
+
+        /// <summary>Distance from a point to the edge of this building's square footprint.</summary>
+        public override float SurfaceDistance(Vector3 point)
+        {
+            float dx = Mathf.Max(Mathf.Abs(point.x - Position.x) - Stats.Size.x * 0.5f, 0f);
+            float dz = Mathf.Max(Mathf.Abs(point.z - Position.z) - Stats.Size.z * 0.5f, 0f);
+            return Mathf.Sqrt(dx * dx + dz * dz);
         }
 
         // ---------- Construction ----------

@@ -43,8 +43,16 @@ namespace Crownfall
 
         public Vector3 Position => transform.position;
 
+        /// <summary>How far a point is from this entity's outline (round for units, square for buildings).</summary>
+        public virtual float SurfaceDistance(Vector3 point) => FlatDistance(Position, point) - Radius;
+
         /// <summary>Distance between the edges of two entities on the ground (ignoring height).</summary>
-        public float EdgeDistanceTo(Entity other) => FlatDistance(Position, other.Position) - Radius - other.Radius;
+        public float EdgeDistanceTo(Entity other)
+        {
+            if (other is Building) return other.SurfaceDistance(Position) - Radius;
+            if (this is Building) return SurfaceDistance(other.Position) - other.Radius;
+            return FlatDistance(Position, other.Position) - Radius - other.Radius;
+        }
 
         public static float FlatDistance(Vector3 a, Vector3 b)
         {
