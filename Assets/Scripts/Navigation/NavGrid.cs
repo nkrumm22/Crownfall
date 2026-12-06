@@ -16,6 +16,13 @@ namespace Crownfall
         static int size;
         static float origin;
         static int[] blocked;    // how many obstacles cover each cell (0 = walkable)
+        static int[] gate;       // cells covered by a gate: owner's faction Id + 1 (0 = no gate)
+
+        /// <summary>
+        /// Who is asking (faction Id + 1, or 0 for "nobody in particular"). Gates are open ground
+        /// for their owner and solid wall for everyone else. Units set this while they move.
+        /// </summary>
+        public static int Walker;
 
         /// <summary>Goes up every time an obstacle is added or removed, so units know to re-plan.</summary>
         public static int Version { get; private set; }
@@ -36,6 +43,8 @@ namespace Crownfall
             origin = -mapSize * 0.5f;
             int n = size * size;
             blocked = new int[n];
+            gate = new int[n];
+            Walker = 0;
             gScore = new float[n];
             parent = new int[n];
             visitStamp = new int[n];
@@ -54,7 +63,12 @@ namespace Crownfall
 
         static bool InBounds(int x, int z) => x >= 0 && z >= 0 && x < size && z < size;
 
-        public static bool IsWalkable(int x, int z) => InBounds(x, z) && blocked[z * size + x] == 0;
+        public static bool IsWalkable(int x, int z)
+        {
+            if (!InBounds(x, z)) return false;
+            int i = z * size + x;
+            return blocked[i] == 0 && (gate[i] == 0 || gate[i] == Walker);
+        }
 
         public static bool IsWalkable(Vector3 p)
         {
@@ -81,6 +95,23 @@ namespace Crownfall
                     var w = ToWorld(x, z);
                     if (Mathf.Abs(w.x - center.x) <= halfX && Mathf.Abs(w.z - center.z) <= halfZ)
                         blocked[z * size + x] = Mathf.Max(0, blocked[z * size + x] + delta);
+                }
+            Version++;
+        }
+
+        /// <summary>Mark the cells of a gate as belonging to a faction (owner = faction Id + 1), or clear them (owner = 0).</summary>
+        public static void SetGate(Vector3 center, float halfX, float halfZ, int owner)
+        {
+            if (!Ready) return;
+            var min = ToCell(new Vector3(center.x - halfX, 0, center.z - halfZ));
+            var max = ToCell(new Vector3(center.x + halfX, 0, center.z + halfZ));
+            for (int z = min.y; z <= max.y; z++)
+                for (int x = min.x; x <= max.x; x++)
+                {
+                    if (!InBounds(x, z)) continue;
+                    var w = ToWorld(x, z);
+                    if (Mathf.Abs(w.x - center.x) <= halfX && Mathf.Abs(w.z - center.z) <= halfZ)
+                        gate[z * size + x] = owner;
                 }
             Version++;
         }

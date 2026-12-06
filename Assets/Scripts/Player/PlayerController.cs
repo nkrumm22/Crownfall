@@ -353,6 +353,10 @@ namespace Crownfall
 
             if (GameInput.Pressed(GKey.F) && HasMilitarySelected) AttackMoveArmed = true;
 
+            // Lord abilities
+            if (GameInput.Pressed(GKey.Q)) UseLordAbility(rally: true);
+            if (GameInput.Pressed(GKey.E)) UseLordAbility(rally: false);
+
             // Ctrl + A style shortcut: H selects your whole army.
             if (GameInput.Pressed(GKey.H)) SelectArmy();
         }
@@ -365,6 +369,8 @@ namespace Crownfall
                 case "C": return GKey.C;
                 case "V": return GKey.V;
                 case "B": return GKey.B;
+                case "G": return GKey.G;
+                case "T": return GKey.T;
                 default: return GKey.Z;
             }
         }
@@ -376,6 +382,21 @@ namespace Crownfall
         }
 
         public void ArmAttackMove() { if (HasMilitarySelected) AttackMoveArmed = true; }
+
+        /// <summary>The player's Lord, if it is part of the selection.</summary>
+        public Unit SelectedLord => SelectedUnits.FirstOrDefault(u => u.Type == UnitType.Lord);
+
+        public void UseLordAbility(bool rally)
+        {
+            var lord = SelectedLord;
+            if (lord == null) return;
+            bool used = rally ? lord.UseRallyCry() : lord.UseSecondWind();
+            if (!used)
+            {
+                float left = rally ? lord.RallyCooldownLeft : lord.SecondWindCooldownLeft;
+                HUD.Flash($"{(rally ? "Rally Cry" : "Second Wind")} is ready in {Mathf.CeilToInt(left)}s");
+            }
+        }
 
         public void ResearchFromSelected(UpgradeType upgrade)
         {
@@ -411,7 +432,11 @@ namespace Crownfall
             PlacingType = type;
             ghost = new GameObject("Placement Ghost");
             Building.BuildModel(ghost.transform, type, Me.Color);
+            ghost.transform.rotation = Quaternion.Euler(0f, placeRotated && st.IsWallPiece ? 90f : 0f, 0f);
         }
+
+        /// <summary>Walls and gates: turned 90 degrees? (R while placing.) Remembered between pieces.</summary>
+        bool placeRotated;
 
         void CancelPlacement()
         {
@@ -426,11 +451,29 @@ namespace Crownfall
             var type = PlacingType.Value;
             var st = GameData.Buildings[type];
 
+            if (st.IsWallPiece && GameInput.Pressed(GKey.R))
+            {
+                placeRotated = !placeRotated;
+                ghost.transform.rotation = Quaternion.Euler(0f, placeRotated ? 90f : 0f, 0f);
+            }
+
             if (GameManager.GroundPointUnderMouse(out var p))
             {
-                p = new Vector3(Mathf.Round(p.x * 2f) / 2f, 0, Mathf.Round(p.z * 2f) / 2f); // snap to half-units
-                ghost.transform.position = p;
-                ghostValid = GameManager.IsAreaFree(p, st.Radius);
+                if (st.IsWallPiece)
+                {
+                    // Snap to the 1 m grid so wall pieces line up exactly end to end.
+                    var size = Building.FootprintOf(type, placeRotated);
+                    float hx = size.x * 0.5f, hz = size.z * 0.5f;
+                    p = new Vector3(Mathf.Round(p.x - hx) + hx, 0, Mathf.Round(p.z - hz) + hz);
+                    ghost.transform.position = p;
+                    ghostValid = GameManager.IsFootprintFree(p, new Vector2(hx, hz), true);
+                }
+                else
+                {
+                    p = new Vector3(Mathf.Round(p.x * 2f) / 2f, 0, Mathf.Round(p.z * 2f) / 2f); // snap to half-units
+                    ghost.transform.position = p;
+                    ghostValid = GameManager.IsAreaFree(p, st.Radius);
+                }
                 var tint = ghostValid ? new Color(0.3f, 1f, 0.3f) : new Color(1f, 0.25f, 0.25f);
                 foreach (var r in ghost.GetComponentsInChildren<Renderer>()) r.material.color = tint;
             }
@@ -440,7 +483,7 @@ namespace Crownfall
                 if (!ghostValid) { HUD.Flash("Can't build there"); return; }
                 if (!Me.TrySpend(st.CostGold, st.CostWood)) { HUD.Flash("Not enough resources"); CancelPlacement(); return; }
 
-                var b = Building.Create(type, Me, ghost.transform.position, complete: false);
+                var b = Building.Create(type, Me, ghost.transform.position, complete: false, rotated: st.IsWallPiece && placeRotated);
                 foreach (var worker in SelectedUnits.Where(x => x.IsPeasant)) worker.OrderBuild(b);
 
                 // Hold Shift to keep placing more of the same building.

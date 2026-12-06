@@ -88,6 +88,9 @@ namespace Crownfall
         }
 
         public Building Keep => Buildings.FirstOrDefault(b => b.Type == BuildingType.Keep);
+        public Unit Lord => Units.FirstOrDefault(u => u != null && u.Type == UnitType.Lord);
+        /// <summary>Has a Lord, or one is being trained.</summary>
+        public bool HasLord => Lord != null || Buildings.Any(b => b.Queue.Contains(UnitType.Lord));
 
         public void NotifyAttacked(Vector3 where)
         {

@@ -68,6 +68,7 @@ namespace Crownfall
                 case UnitType.Peasant: return Peasant(root, team);
                 case UnitType.Spearman: return Spearman(root, team);
                 case UnitType.Archer: return Archer(root, team);
+                case UnitType.Lord: return Lord(root, team);
                 default: return Knight(root, team);
             }
         }
@@ -205,6 +206,25 @@ namespace Crownfall
             return rig;
         }
 
+        /// <summary>The house's Lord: a knight on a pale horse, with a golden crown and a long cape.</summary>
+        static UnitRig Lord(Transform root, Color team)
+        {
+            var rig = Knight(root, team);
+            var horse = root.Find("Horse");
+            if (horse != null)
+                foreach (var r in horse.GetComponentsInChildren<MeshRenderer>())
+                    if (r.sharedMaterial != null && r.sharedMaterial.color == new Color(0.42f, 0.28f, 0.17f))
+                        r.sharedMaterial = LowPoly.Mat(new Color(0.88f, 0.86f, 0.8f));                                       // pale horse
+            P(LowPoly.Prism(8), rig.Body, new Vector3(0, 1.86f, 0), new Vector3(0.48f, 0.12f, 0.48f), GoldColor);           // crown band
+            for (int i = 0; i < 5; i++)
+            {
+                float a = i * Mathf.PI * 2f / 5f;
+                P(LowPoly.Cone(4), rig.Body, new Vector3(Mathf.Sin(a) * 0.2f, 1.98f, Mathf.Cos(a) * 0.2f), new Vector3(0.09f, 0.16f, 0.09f), GoldColor);
+            }
+            P(Box, rig.Body, new Vector3(0, 0.95f, -0.3f), new Vector3(0.62f, 1.0f, 0.06f), Shapes.Darker(team, 0.8f), new Vector3(-12, 0, 0)); // cape
+            return rig;
+        }
+
         // ---------- Buildings ----------
 
         public static void BuildBuilding(BuildingType type, Color team, Transform root)
@@ -217,6 +237,8 @@ namespace Crownfall
                 case BuildingType.Stable: Stable(root, team); break;
                 case BuildingType.Farm: Farm(root, team); break;
                 case BuildingType.Blacksmith: Blacksmith(root, team); break;
+                case BuildingType.Wall: Wall(root, team); break;
+                case BuildingType.Gate: Gate(root, team); break;
                 default: Watchtower(root, team); break;
             }
         }
@@ -363,6 +385,44 @@ namespace Crownfall
             P(Box, root, new Vector3(0.7f, 0.45f, 0.6f), new Vector3(0.3f, 0.5f, 0.3f), DarkWood);                           // anvil stump
             P(Box, root, new Vector3(0.7f, 0.78f, 0.6f), new Vector3(0.55f, 0.18f, 0.25f), new Color(0.25f, 0.25f, 0.28f));  // anvil
             P(Box, root, new Vector3(0, 2.2f, 2.22f), new Vector3(0.7f, 0.45f, 0.03f), team);                                // sign
+        }
+
+        /// <summary>A 4 m stretch of stone wall with battlements along the top.</summary>
+        static void Wall(Transform root, Color team)
+        {
+            P(Box, root, new Vector3(0, 0.95f, 0), new Vector3(4f, 1.9f, 0.9f), Stone);
+            P(Box, root, new Vector3(0, 0.12f, 0), new Vector3(4.05f, 0.24f, 1.0f), DarkStone);                              // footing
+            P(Box, root, new Vector3(0, 1.94f, 0), new Vector3(4f, 0.08f, 0.95f), DarkStone);                                // walkway
+            for (int i = 0; i < 4; i++)
+            {
+                float x = -1.5f + i;
+                P(Box, root, new Vector3(x, 2.15f, 0.36f), new Vector3(0.5f, 0.38f, 0.2f), Stone);
+                P(Box, root, new Vector3(x, 2.15f, -0.36f), new Vector3(0.5f, 0.38f, 0.2f), Stone);
+            }
+            P(Box, root, new Vector3(0, 1.3f, 0.47f), new Vector3(0.5f, 0.6f, 0.04f), team);                                 // small house banner
+        }
+
+        /// <summary>A gatehouse the same size as a wall piece, with two doors that swing open for friends.</summary>
+        static void Gate(Transform root, Color team)
+        {
+            // Two towers at the ends, an arch over the top
+            foreach (float x in new[] { -1.65f, 1.65f })
+            {
+                P(Box, root, new Vector3(x, 1.25f, 0), new Vector3(0.7f, 2.5f, 1.1f), Stone);
+                P(Box, root, new Vector3(x, 2.62f, 0), new Vector3(0.82f, 0.24f, 1.2f), DarkStone);
+            }
+            P(Box, root, new Vector3(0, 2.3f, 0), new Vector3(2.6f, 0.6f, 1.0f), Stone);                                    // lintel
+            P(Box, root, new Vector3(0, 2.3f, 0.52f), new Vector3(1.2f, 0.5f, 0.04f), team);                                 // house banner
+            P(Box, root, new Vector3(0, 0.03f, 0), new Vector3(2.6f, 0.06f, 1.0f), DarkWood);                                // threshold
+            // Doors hinge on the towers (named so the Building can swing them)
+            var left = LowPoly.Pivot(root, new Vector3(-1.3f, 0, 0), "DoorLeft");
+            var right = LowPoly.Pivot(root, new Vector3(1.3f, 0, 0), "DoorRight");
+            P(Box, left, new Vector3(0.65f, 1.0f, 0), new Vector3(1.28f, 2.0f, 0.16f), Wood);
+            P(Box, right, new Vector3(-0.65f, 1.0f, 0), new Vector3(1.28f, 2.0f, 0.16f), Wood);
+            P(Box, left, new Vector3(0.65f, 1.4f, 0), new Vector3(1.3f, 0.12f, 0.2f), Steel);                                // iron bands
+            P(Box, left, new Vector3(0.65f, 0.6f, 0), new Vector3(1.3f, 0.12f, 0.2f), Steel);
+            P(Box, right, new Vector3(-0.65f, 1.4f, 0), new Vector3(1.3f, 0.12f, 0.2f), Steel);
+            P(Box, right, new Vector3(-0.65f, 0.6f, 0), new Vector3(1.3f, 0.12f, 0.2f), Steel);
         }
 
         static void Watchtower(Transform root, Color team)

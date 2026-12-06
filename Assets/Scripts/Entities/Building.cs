@@ -30,6 +30,14 @@ namespace Crownfall
 
         public Vector3? RallyPoint { get; set; }
 
+        /// <summary>The footprint on the ground (x, height, z). Swapped x/z when a wall or gate is turned.</summary>
+        public Vector3 Size { get; private set; }
+        public bool Rotated { get; private set; }
+        public bool IsGate => Type == BuildingType.Gate;
+        public bool IsWallPiece => Stats.IsWallPiece;
+        Transform doorLeft, doorRight;
+        float doorOpen;
+
         /// <summary>For farms: the field that peasants harvest food from.</summary>
         public ResourceNode FoodNode { get; private set; }
 
@@ -41,32 +49,46 @@ namespace Crownfall
 
         // ---------- Creation ----------
 
-        public static Building Create(BuildingType type, Faction faction, Vector3 position, bool complete)
+        /// <summary>The footprint of a building type, turned 90 degrees if "rotated".</summary>
+        public static Vector3 FootprintOf(BuildingType type, bool rotated)
+        {
+            var s = GameData.Buildings[type].Size;
+            return rotated ? new Vector3(s.z, s.y, s.x) : s;
+        }
+
+        public static Building Create(BuildingType type, Faction faction, Vector3 position, bool complete, bool rotated = false)
         {
             var go = new GameObject($"{faction.Name} {type}");
             go.transform.position = new Vector3(position.x, 0f, position.z);
             var b = go.AddComponent<Building>();
-            b.Setup(type, faction, complete);
+            b.Setup(type, faction, complete, rotated);
             return b;
         }
 
-        void Setup(BuildingType type, Faction faction, bool complete)
+        void Setup(BuildingType type, Faction faction, bool complete, bool rotated)
         {
             Type = type;
             Stats = GameData.Buildings[type];
+            Rotated = rotated && Stats.IsWallPiece;
+            Size = FootprintOf(type, Rotated);
             InitEntity(faction, Stats.MaxHealth, Stats.Radius);
             faction.Buildings.Add(this);
 
             var box = gameObject.AddComponent<BoxCollider>();
-            box.size = Stats.Size;
-            box.center = new Vector3(0, Stats.Size.y * 0.5f, 0);
+            box.size = Size;
+            box.center = new Vector3(0, Size.y * 0.5f, 0);
 
-            NavGrid.AddRect(transform.position, Stats.Size.x * 0.5f, Stats.Size.z * 0.5f, +1);
+            // Gates are solid for enemies but open for their owner, so they go in their own layer of the grid.
+            if (IsGate) NavGrid.SetGate(transform.position, Size.x * 0.5f, Size.z * 0.5f, faction.Id + 1);
+            else NavGrid.AddRect(transform.position, Size.x * 0.5f, Size.z * 0.5f, +1);
             blocksGrid = true;
 
             model = new GameObject("Model").transform;
             model.SetParent(transform, false);
+            if (Rotated) model.localRotation = Quaternion.Euler(0f, 90f, 0f);
             BuildModel(model, type, faction.Color);
+            doorLeft = model.Find("DoorLeft");
+            doorRight = model.Find("DoorRight");
 
             if (Stats.IsFarm) FoodNode = ResourceNode.CreateFarmField(this);
 
@@ -91,19 +113,20 @@ namespace Crownfall
             if (researching.HasValue) { Faction?.CancelResearch(researching.Value); researching = null; }
             if (blocksGrid)
             {
-                NavGrid.AddRect(transform.position, Stats.Size.x * 0.5f, Stats.Size.z * 0.5f, -1);
+                if (IsGate) NavGrid.SetGate(transform.position, Size.x * 0.5f, Size.z * 0.5f, 0);
+                else NavGrid.AddRect(transform.position, Size.x * 0.5f, Size.z * 0.5f, -1);
                 blocksGrid = false;
             }
         }
 
-        /// <summary>Distance from a point to the edge of this building's square footprint.</summary>
         /// <summary>Half the width and depth of the footprint (x, z).</summary>
-        public Vector2 HalfExtents => new Vector2(Stats.Size.x * 0.5f, Stats.Size.z * 0.5f);
+        public Vector2 HalfExtents => new Vector2(Size.x * 0.5f, Size.z * 0.5f);
 
+        /// <summary>Distance from a point to the edge of this building's square footprint.</summary>
         public override float SurfaceDistance(Vector3 point)
         {
-            float dx = Mathf.Max(Mathf.Abs(point.x - Position.x) - Stats.Size.x * 0.5f, 0f);
-            float dz = Mathf.Max(Mathf.Abs(point.z - Position.z) - Stats.Size.z * 0.5f, 0f);
+            float dx = Mathf.Max(Mathf.Abs(point.x - Position.x) - Size.x * 0.5f, 0f);
+            float dz = Mathf.Max(Mathf.Abs(point.z - Position.z) - Size.z * 0.5f, 0f);
             return Mathf.Sqrt(dx * dx + dz * dz);
         }
 
@@ -151,6 +174,7 @@ namespace Crownfall
         {
             if (!IsComplete) return "Not finished";
             if (!CanTrain(type)) return "Can't train here";
+            if (type == UnitType.Lord && Faction.HasLord) return "Your house already has a Lord";
             if (queue.Count >= MaxQueue) return "Queue full";
             if (Faction.Population >= GameData.PopulationCap) return "Population cap reached";
             var st = GameData.Units[type];
@@ -180,6 +204,7 @@ namespace Crownfall
         void Update()
         {
             if (!IsComplete || !IsAlive || GameManager.Instance == null || GameManager.Instance.IsGameOver) return;
+            if (IsGate) UpdateDoors();
 
             if (queue.Count > 0)
             {
@@ -271,6 +296,18 @@ namespace Crownfall
             }
         }
 
+        /// <summary>Gates swing open when one of the owner's units comes close.</summary>
+        void UpdateDoors()
+        {
+            if (doorLeft == null || doorRight == null) return;
+            bool friendNear = false;
+            foreach (var u in Faction.Units)
+                if (u != null && SurfaceDistance(u.Position) < 2.5f) { friendNear = true; break; }
+            doorOpen = Mathf.MoveTowards(doorOpen, friendNear ? 1f : 0f, Time.deltaTime * 2.5f);
+            doorLeft.localRotation = Quaternion.Euler(0f, -100f * doorOpen, 0f);
+            doorRight.localRotation = Quaternion.Euler(0f, 100f * doorOpen, 0f);
+        }
+
         void UpdateTower()
         {
             attackTimer -= Time.deltaTime;
@@ -279,7 +316,7 @@ namespace Crownfall
             var target = FindNearestEnemy(Stats.Range + (fletching ? 2f : 0f));
             if (target == null) return;
             attackTimer = Stats.AttackCooldown;
-            Projectile.Fire(Position + Vector3.up * Stats.Size.y, target, Stats.Damage + (fletching ? 2f : 0f), this, Faction.Color);
+            Projectile.Fire(Position + Vector3.up * Size.y, target, Stats.Damage + (fletching ? 2f : 0f), this, Faction.Color);
         }
     }
 }

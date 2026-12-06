@@ -4,8 +4,8 @@ using UnityEngine;
 namespace Crownfall
 {
     public enum ResourceType { Gold, Wood, Food }
-    public enum UnitType { Peasant, Spearman, Archer, Knight }
-    public enum BuildingType { Keep, Barracks, Stable, Watchtower, Farm, Blacksmith }
+    public enum UnitType { Peasant, Spearman, Archer, Knight, Lord }
+    public enum BuildingType { Keep, Barracks, Stable, Watchtower, Farm, Blacksmith, Wall, Gate }
     public enum UpgradeType { ForgedBlades, PlateArmor, Fletching, IronTools }
 
     /// <summary>All the numbers that define a unit type. Tweak these to balance the game.</summary>
@@ -45,6 +45,7 @@ namespace Crownfall
         public float Damage, Range, AttackCooldown; // only towers use these
         public string Hotkey;
         public float ModelHeight = 4f;     // how tall the model looks (for health bars)
+        public bool IsWallPiece;           // walls and gates: line up end to end, can be turned with R
         public float Radius => Mathf.Max(Size.x, Size.z) * 0.5f;
     }
 
@@ -70,6 +71,17 @@ namespace Crownfall
         public const float PeasantGatherTime = 0.5f; // seconds per 1 resource
         public const float MapSize = 140f;
 
+        // The Throne in the middle of the map
+        public const float ThroneRadius = 7f;        // stand inside this ring to capture it
+        public const float ThroneCaptureTime = 12f;  // seconds to take it from neutral
+        public const float ThroneHoldToWin = 180f;   // hold it this long (without losing it) to win
+        public const float ThroneGoldPerSecond = 2f; // income while you hold it
+
+        // Lord abilities
+        public const float RallyRadius = 10f, RallyDuration = 10f, RallyCooldown = 40f;
+        public const float RallyDamageBonus = 1.3f, RallySpeedBonus = 1.2f;
+        public const float SecondWindRadius = 8f, SecondWindHeal = 0.35f, SecondWindCooldown = 50f;
+
         public static readonly Dictionary<UnitType, UnitStats> Units = new Dictionary<UnitType, UnitStats>
         {
             { UnitType.Peasant, new UnitStats {
@@ -88,13 +100,18 @@ namespace Crownfall
                 Name = "Knight", MaxHealth = 180, Damage = 16, Range = 0.9f, AttackCooldown = 1.2f,
                 Speed = 6.5f, Sight = 10, AutoAcquire = true, CostGold = 120, CostWood = 40, CostFood = 50,
                 TrainTime = 15, Radius = 0.6f, Hotkey = "Z" } },
+            // One per house. Has two abilities: Rally Cry (Q) and Second Wind (E).
+            { UnitType.Lord, new UnitStats {
+                Name = "Lord", MaxHealth = 420, Damage = 20, Range = 0.9f, AttackCooldown = 1.1f,
+                Speed = 6f, Sight = 11, AutoAcquire = true, CostGold = 250, CostWood = 0, CostFood = 60,
+                TrainTime = 30, Radius = 0.6f, Hotkey = "C" } },
         };
 
         public static readonly Dictionary<BuildingType, BuildingStats> Buildings = new Dictionary<BuildingType, BuildingStats>
         {
             { BuildingType.Keep, new BuildingStats {
                 Name = "Keep", MaxHealth = 1500, CostGold = 400, CostWood = 300, BuildTime = 60,
-                Size = new Vector3(6, 4, 6), Trains = new[] { UnitType.Peasant }, IsDropOff = true, ModelHeight = 8.5f,
+                Size = new Vector3(6, 4, 6), Trains = new[] { UnitType.Peasant, UnitType.Lord }, IsDropOff = true, ModelHeight = 8.5f,
                 Researches = new[] { UpgradeType.IronTools } } },
             { BuildingType.Barracks, new BuildingStats {
                 Name = "Barracks", MaxHealth = 700, CostGold = 100, CostWood = 150, BuildTime = 20,
@@ -113,6 +130,13 @@ namespace Crownfall
                 Name = "Blacksmith", MaxHealth = 600, CostGold = 100, CostWood = 120, BuildTime = 22,
                 Size = new Vector3(4, 2.5f, 4), Requires = BuildingType.Barracks, Hotkey = "B", ModelHeight = 4.5f,
                 Researches = new[] { UpgradeType.ForgedBlades, UpgradeType.PlateArmor, UpgradeType.Fletching } } },
+            // Walls and gates are 4 m long and 1 m thick. Press R while placing to turn them.
+            { BuildingType.Wall, new BuildingStats {
+                Name = "Wall", MaxHealth = 650, CostGold = 0, CostWood = 25, BuildTime = 7,
+                Size = new Vector3(4, 2.2f, 1), Hotkey = "T", ModelHeight = 3f, IsWallPiece = true } },
+            { BuildingType.Gate, new BuildingStats {
+                Name = "Gate", MaxHealth = 900, CostGold = 30, CostWood = 60, BuildTime = 12,
+                Size = new Vector3(4, 2.6f, 1), Hotkey = "G", ModelHeight = 3.6f, IsWallPiece = true } },
         };
 
         public static readonly Dictionary<UpgradeType, UpgradeStats> Upgrades = new Dictionary<UpgradeType, UpgradeStats>
@@ -133,7 +157,8 @@ namespace Crownfall
 
         /// <summary>Buildings a peasant can construct, in the order shown on the HUD.</summary>
         public static readonly BuildingType[] Buildable =
-            { BuildingType.Farm, BuildingType.Barracks, BuildingType.Stable, BuildingType.Watchtower, BuildingType.Blacksmith };
+            { BuildingType.Farm, BuildingType.Barracks, BuildingType.Stable, BuildingType.Watchtower, BuildingType.Blacksmith,
+              BuildingType.Wall, BuildingType.Gate };
 
         /// <summary>Short cost text like "60g 20w 25f" for buttons.</summary>
         public static string CostText(int gold, int wood, int food)

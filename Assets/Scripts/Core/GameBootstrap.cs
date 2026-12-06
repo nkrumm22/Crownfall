@@ -45,6 +45,7 @@ namespace Crownfall
             Vector2[] mirrors = { new Vector2(-1, -1), new Vector2(-1, 1) };
             for (int i = 0; i < gm.Rivals.Count; i++)
                 CreateBase(gm.Rivals[i], KeepSpots[i + 1], mirrors[i]);
+            Throne.Create(Vector3.zero, scenery); // first, so nothing gets placed on its plaza
             if (GameSettings.Map == MapId.Riverlands) CreateRiverlands();
             else CreateMiddle();
             ScatterDecorations();
@@ -87,6 +88,7 @@ namespace Crownfall
                 bool nearBase = false;
                 foreach (var k in KeepSpots) if (Vector3.Distance(p, k) < 11f) nearBase = true;
                 foreach (var b in bridges) if (Vector3.Distance(p, b) < 6f) nearBase = true;
+                if (p.magnitude < GameData.ThroneRadius + 1f) nearBase = true; // the Throne's plaza
                 if (nearBase) continue;
                 if (!NavGrid.IsWalkable(p)) continue;
                 Models.Decoration(scenery, p);
@@ -167,7 +169,7 @@ namespace Crownfall
             ResourceNode.CreateGoldMine(new Vector3(14, 0, -16), 4000);
             ResourceNode.CreateGoldMine(new Vector3(22, 0, 8), 4000);
             ResourceNode.CreateGoldMine(new Vector3(-40, 0, 40), 3000); // empty corner: worth expanding toward
-            Forest(new Vector3(0, 0, 0), 3, 3);
+            Forest(new Vector3(-20, 0, -4), 3, 3);
             Forest(new Vector3(-30, 0, 20), 4, 3);
             Forest(new Vector3(-8, 0, -30), 4, 3);
             Forest(new Vector3(30, 0, 18), 3, 4);
@@ -189,8 +191,8 @@ namespace Crownfall
         readonly System.Collections.Generic.List<Vector3> bridges = new System.Collections.Generic.List<Vector3>();
 
         /// <summary>
-        /// Riverlands: two rivers cross in a lake at the centre, cutting the map into four quarters.
-        /// Each river has two bridges, so armies have to funnel through them.
+        /// Riverlands: two rivers cut the map into four quarters. Each river has two bridges, and the
+        /// rivers sink underground at the Throne's plaza in the middle, so the Throne is a crossing too.
         /// </summary>
         void CreateRiverlands()
         {
@@ -199,10 +201,13 @@ namespace Crownfall
             const float B = 35f;   // bridge distance from the centre
             const float G = 3.5f;  // half the bridge gap
 
-            // East-west river (z = 0) and north-south river (x = 0), each broken at two bridges.
-            Water.Add(scenery, -E, -R, -B - G, R); Water.Add(scenery, -B + G, -R, B - G, R); Water.Add(scenery, B + G, -R, E, R);
-            Water.Add(scenery, -R, -E, R, -B - G); Water.Add(scenery, -R, -B + G, R, B - G); Water.Add(scenery, -R, B + G, R, E);
-            Water.Add(scenery, -8f, -8f, 8f, 8f); // the lake where they meet
+            const float C = GameData.ThroneRadius + 2f; // the dry plaza around the Throne
+
+            // East-west river (z = 0) and north-south river (x = 0), each broken at two bridges and at the plaza.
+            Water.Add(scenery, -E, -R, -B - G, R); Water.Add(scenery, -B + G, -R, -C, R);
+            Water.Add(scenery, C, -R, B - G, R); Water.Add(scenery, B + G, -R, E, R);
+            Water.Add(scenery, -R, -E, R, -B - G); Water.Add(scenery, -R, -B + G, R, -C);
+            Water.Add(scenery, -R, C, R, B - G); Water.Add(scenery, -R, B + G, R, E);
 
             Water.Bridge(scenery, new Vector3(-B, 0, 0), 2 * R + 2f, 2 * G, alongX: false);
             Water.Bridge(scenery, new Vector3(B, 0, 0), 2 * R + 2f, 2 * G, alongX: false);

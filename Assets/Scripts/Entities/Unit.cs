@@ -14,7 +14,7 @@ namespace Crownfall
         public UnitStats Stats { get; private set; }
         public UnitOrder Order { get; private set; } = UnitOrder.Idle;
 
-        public override string DisplayName => Stats.Name;
+        public override string DisplayName => Type == UnitType.Lord ? $"Lord of {Faction.Name}" : Stats.Name;
 
         // Order data
         Vector3 moveTarget;
@@ -39,6 +39,7 @@ namespace Crownfall
                 float d = Stats.Damage;
                 if (IsMilitary && !Stats.Ranged && Faction.HasUpgrade(UpgradeType.ForgedBlades)) d *= 1.25f;
                 if (Type == UnitType.Archer && Faction.HasUpgrade(UpgradeType.Fletching)) d += 2f;
+                if (IsRallied) d *= GameData.RallyDamageBonus;
                 return d;
             }
         }
@@ -53,6 +54,51 @@ namespace Crownfall
         public bool IsPeasant => Type == UnitType.Peasant;
         public bool IsMilitary => Type != UnitType.Peasant;
         public bool IsIdle => Order == UnitOrder.Idle;
+        public bool IsMounted => Type == UnitType.Knight || Type == UnitType.Lord;
+
+        // ---------- Lord abilities ----------
+
+        float rallyUntil = -999f;
+        public bool IsRallied => Time.time < rallyUntil;
+        public float MoveSpeed => Stats.Speed * (IsRallied ? GameData.RallySpeedBonus : 1f);
+
+        /// <summary>When each ability can next be used (Time.time).</summary>
+        public float RallyReadyAt { get; private set; }
+        public float SecondWindReadyAt { get; private set; }
+        public float RallyCooldownLeft => Mathf.Max(0f, RallyReadyAt - Time.time);
+        public float SecondWindCooldownLeft => Mathf.Max(0f, SecondWindReadyAt - Time.time);
+
+        /// <summary>Q: the Lord's battle cry. Nearby soldiers hit harder and move faster for a while.</summary>
+        public bool UseRallyCry()
+        {
+            if (Type != UnitType.Lord || !IsAlive || RallyCooldownLeft > 0f) return false;
+            RallyReadyAt = Time.time + GameData.RallyCooldown;
+            foreach (var u in Faction.Units)
+                if (u != null && u.IsMilitary && FlatDistance(u.Position, Position) <= GameData.RallyRadius)
+                {
+                    u.rallyUntil = Time.time + GameData.RallyDuration;
+                    Fx.Sparks(u.Position + Vector3.up * 2.2f, 4);
+                }
+            Fx.Dust(Position, GameData.RallyRadius * 0.5f, 24);
+            SoundManager.PlayAt(SoundId.Horn, Position, 1f, 0.2f);
+            if (animator != null) animator.PlayAction();
+            return true;
+        }
+
+        /// <summary>E: the Lord steadies the troops. Nearby units recover some health.</summary>
+        public bool UseSecondWind()
+        {
+            if (Type != UnitType.Lord || !IsAlive || SecondWindCooldownLeft > 0f) return false;
+            SecondWindReadyAt = Time.time + GameData.SecondWindCooldown;
+            foreach (var u in Faction.Units)
+                if (u != null && u.IsAlive && FlatDistance(u.Position, Position) <= GameData.SecondWindRadius)
+                {
+                    u.Heal(u.MaxHealth * GameData.SecondWindHeal);
+                    Fx.Chips(u.Position + Vector3.up * 1.5f, new Color(0.5f, 1f, 0.5f), 3);
+                }
+            SoundManager.PlayAt(SoundId.Complete, Position, 0.9f, 0.2f);
+            return true;
+        }
 
         // ---------- Creation ----------
 
@@ -172,6 +218,7 @@ namespace Crownfall
         {
             if (!IsAlive || GameManager.Instance == null || GameManager.Instance.IsGameOver) return;
             attackTimer -= Time.deltaTime;
+            NavGrid.Walker = Faction.Id + 1; // our own gates are open to us
 
             switch (Order)
             {
@@ -190,6 +237,7 @@ namespace Crownfall
             }
 
             SeparateFromNeighbours();
+            NavGrid.Walker = 0;
         }
 
         void UpdateIdle()
@@ -239,7 +287,7 @@ namespace Crownfall
                     Vector3 hit = target.Position + toUs.normalized * Mathf.Min(target.Radius, toUs.magnitude) + Vector3.up * 1.2f;
                     float dmg = Damage;
                     // Spears are deadly against horses
-                    if (Type == UnitType.Spearman && target is Unit tu && tu.Type == UnitType.Knight) dmg *= 1.5f;
+                    if (Type == UnitType.Spearman && target is Unit tu && tu.IsMounted) dmg *= 1.5f;
                     target.TakeDamage(dmg, this);
                     if (target is Building) { Fx.Chips(hit, new Color(0.6f, 0.58f, 0.54f), 3); SoundManager.PlayAt(SoundId.Hammer, hit, 0.7f, 0.08f); }
                     else { Fx.Sparks(hit, IsPeasant ? 3 : 6); SoundManager.PlayAt(IsPeasant ? SoundId.Chop : SoundId.SwordHit, hit, 0.8f, 0.06f); }
@@ -415,7 +463,7 @@ namespace Crownfall
             dir /= wpDist;
             dir = AvoidUnits(dir);
 
-            float step = Mathf.Min(Stats.Speed * Time.deltaTime, wpDist);
+            float step = Mathf.Min(MoveSpeed * Time.deltaTime, wpDist);
             Vector3 next = pos + dir * step;
             next = PushOutOfObstacles(next, ignore);
             next.y = 0f;
@@ -497,7 +545,8 @@ namespace Crownfall
             foreach (var b in Building.Active)
             {
                 if (b == null || b == ignore) continue;
-                p = PushOutOfRect(p, b.Position, b.Stats.Size.x * 0.5f + Radius, b.Stats.Size.z * 0.5f + Radius);
+                if (b.IsGate && b.Faction == Faction) continue; // we can walk through our own gates
+                p = PushOutOfRect(p, b.Position, b.Size.x * 0.5f + Radius, b.Size.z * 0.5f + Radius);
             }
             foreach (var n in ResourceNode.All)
             {

@@ -53,10 +53,18 @@ namespace Crownfall
             foreach (var n in ResourceNode.All)
                 if (n != null && n.Type == ResourceType.Gold && n.VisibleToPlayer) Square(n.Position, 2, Gold);
 
+            var throne = Throne.Instance;
+            if (throne != null)
+            {
+                Color tc = throne.Owner != null ? throne.Owner.Color : new Color(0.95f, 0.9f, 0.75f);
+                Square(throne.Position, 3, new Color(0.25f, 0.22f, 0.18f));
+                Square(throne.Position, 2, tc);
+            }
+
             foreach (var b in Building.Active)
             {
                 if (b == null || !FogOfWar.PlayerCanSee(b)) continue;
-                FillRect(b.Position, b.Stats.Size.x * 0.5f, b.Stats.Size.z * 0.5f, b.Faction.Color);
+                FillRect(b.Position, b.Size.x * 0.5f, b.Size.z * 0.5f, b.Faction.Color);
             }
 
             foreach (var u in Unit.Active)
