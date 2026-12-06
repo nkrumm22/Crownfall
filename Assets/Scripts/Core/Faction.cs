@@ -50,6 +50,7 @@ namespace Crownfall
 
         public void AddResource(ResourceType type, int amount)
         {
+            ResourcesGathered += amount;
             if (type == ResourceType.Gold) Gold += amount;
             else if (type == ResourceType.Wood) Wood += amount;
             else Food += amount;
@@ -64,7 +65,13 @@ namespace Crownfall
         public void FinishResearch(UpgradeType u) { researching.Remove(u); researched.Add(u); }
 
         public int CarryCapacity => HasUpgrade(UpgradeType.IronTools) ? 15 : GameData.PeasantCarryAmount;
-        public float GatherTime => GameData.PeasantGatherTime * (HasUpgrade(UpgradeType.IronTools) ? 0.7f : 1f);
+        public float GatherTime => GameData.PeasantGatherTime * (HasUpgrade(UpgradeType.IronTools) ? 0.7f : 1f) / GatherBonus;
+
+        /// <summary>Difficulty bonus or penalty for computer houses (1 = normal speed).</summary>
+        public float GatherBonus = 1f;
+
+        // ---------- Statistics (shown on the end screen) ----------
+        public int UnitsTrained, UnitsLost, Kills, BuildingsLost, ResourcesGathered;
 
         public bool HasCompleted(BuildingType type) => Buildings.Any(b => b.Type == type && b.IsComplete);
 

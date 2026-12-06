@@ -49,6 +49,7 @@ namespace Crownfall
         protected override float ModifyIncomingDamage(float amount) =>
             IsMilitary && Faction.HasUpgrade(UpgradeType.PlateArmor) ? amount * 0.8f : amount;
         public Building BuildTarget => buildTarget;
+        public Entity AttackTarget => attackTarget;
         public bool IsPeasant => Type == UnitType.Peasant;
         public bool IsMilitary => Type != UnitType.Peasant;
         public bool IsIdle => Order == UnitOrder.Idle;
@@ -236,7 +237,10 @@ namespace Crownfall
                     // Hit point: on the target's edge, facing us
                     Vector3 toUs = Position - target.Position; toUs.y = 0f;
                     Vector3 hit = target.Position + toUs.normalized * Mathf.Min(target.Radius, toUs.magnitude) + Vector3.up * 1.2f;
-                    target.TakeDamage(Damage, this);
+                    float dmg = Damage;
+                    // Spears are deadly against horses
+                    if (Type == UnitType.Spearman && target is Unit tu && tu.Type == UnitType.Knight) dmg *= 1.5f;
+                    target.TakeDamage(dmg, this);
                     if (target is Building) { Fx.Chips(hit, new Color(0.6f, 0.58f, 0.54f), 3); SoundManager.PlayAt(SoundId.Hammer, hit, 0.7f, 0.08f); }
                     else { Fx.Sparks(hit, IsPeasant ? 3 : 6); SoundManager.PlayAt(IsPeasant ? SoundId.Chop : SoundId.SwordHit, hit, 0.8f, 0.06f); }
                 }

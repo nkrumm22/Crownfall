@@ -38,7 +38,21 @@ You can swap in your own 3D models at any time (see "Using your own 3D models" b
 - **Fog of war**: you only see what your units and buildings can see. Unexplored land is black, places you've been are dimmed, and enemy units hide outside your sight. Enemy buildings stay on the map once spotted.
 - **Minimap** in the bottom-left corner: left-click or drag to move the camera, right-click to send selected units.
 - **Combat**: melee and ranged attacks, health bars, units fight back and auto-attack enemies that come close.
-- **Two AI opponents**: each runs its own economy with farms, follows a build order, researches upgrades, trains an army, defends its base and sends bigger attack waves over time. They usually go for you, but sometimes fight each other. The first wave comes after about 4 minutes, and the second house waits a minute longer.
+- **Two AI opponents** with three difficulty levels (Easy, Normal, Hard; shown in the top bar). Each one:
+  - runs its own economy with farms, follows a build order and (on Normal and Hard) researches upgrades,
+  - sends a scout around the map, and only attacks buildings it has actually discovered,
+  - trains units that counter yours (spearmen against knights, knights against archers, archers against spearmen),
+  - pulls its army home when raiders come close, and on Hard even arms its peasants,
+  - picks the weakest-looking house to attack, retreats when a fight goes badly, and on Hard focuses fire.
+
+  | Difficulty | First attack | Gathering speed | Extras |
+  |---|---|---|---|
+  | Easy | about 7 minutes | 80% | No upgrades, small waves |
+  | Normal | about 4.5 minutes | 100% | Retreats from lost fights |
+  | Hard | about 3 minutes | 125% | Keeps home guards, peasants defend, focus fire |
+
+  The second house waits a minute longer before its first attack.
+- **Counters**: spearmen deal 50% extra damage to knights.
 - **Sound and music**: every sound effect and the looping medieval theme are synthesised in code
   (no audio files), including sword clashes, arrows, chopping, mining, hammering, horns and fanfares.
   Press **M** to toggle the music.
@@ -142,8 +156,8 @@ Assets/
 ### Easy things to try changing
 
 - **Balance**: edit the numbers in `GameData.cs` (health, damage, cost, training time).
-- **AI difficulty**: select the `Crownfall Game` object while playing, or edit the defaults at the top of
-  `EnemyAI.cs` (`firstAttackTime`, `firstWaveSize`, `waveGrowth`, `playerTargetWeight`).
+- **AI difficulty**: change `Difficulty.Normal` in `GameSettings.cs`, or tweak the numbers for each
+  level in `AIProfile.For` in the same file.
 - **Map layout**: `CreateBase` and `CreateMiddle` in `GameBootstrap.cs`.
 - **House names and colours**: `GameManager.Awake`.
 - **Upgrades**: the `Upgrades` table in `GameData.cs`.

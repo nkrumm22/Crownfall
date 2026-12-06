@@ -131,6 +131,8 @@ namespace Crownfall
             if (Health <= 0f)
             {
                 Health = 0f;
+                if (attacker != null && attacker.Faction != null && attacker.Faction != Faction) attacker.Faction.Kills++;
+                if (Faction != null) { if (this is Unit) Faction.UnitsLost++; else Faction.BuildingsLost++; }
                 Die();
             }
         }
