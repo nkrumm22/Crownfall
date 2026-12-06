@@ -33,6 +33,9 @@ namespace Crownfall
             if (to.magnitude <= step + target.Radius * 0.5f)
             {
                 target.TakeDamage(damage, source != null ? source : null);
+                SoundManager.PlayAt(SoundId.ArrowHit, transform.position, 0.6f, 0.06f);
+                if (target is Building) Fx.Chips(transform.position, new Color(0.55f, 0.4f, 0.25f), 2);
+                else Fx.Sparks(transform.position, 2);
                 Destroy(gameObject);
                 return;
             }

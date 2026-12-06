@@ -31,7 +31,11 @@ namespace Crownfall
         Faction Me => GameManager.Instance.Player;
 
         void Awake() { Instance = this; }
-        void OnDestroy() { if (Instance == this) Instance = null; }
+        void OnDestroy()
+        {
+            if (Instance == this) Instance = null;
+            if (rallyFlag != null) Destroy(rallyFlag.gameObject);
+        }
 
         public IEnumerable<Unit> SelectedUnits => Selected.OfType<Unit>().Where(u => u != null && u.Faction == Me);
         public bool HasPeasantsSelected => SelectedUnits.Any(u => u.IsPeasant);
@@ -57,6 +61,7 @@ namespace Crownfall
 
             if (PlacingType.HasValue) { UpdatePlacement(overHud); return; }
 
+            UpdateHover(overHud);
             HandleHotkeys();
 
             if (AttackMoveArmed)
@@ -85,6 +90,7 @@ namespace Crownfall
                 bool additive = GameInput.Held(GKey.Shift);
                 if ((end - dragStart).magnitude > DragThreshold) BoxSelect(dragStart, end, additive);
                 else ClickSelect(additive);
+                if (Selected.Count > 0 || SelectedResource != null) SoundManager.PlayUI(SoundId.Select, 0.5f, 0.05f);
             }
 
             // Right mouse: give an order
@@ -279,14 +285,45 @@ namespace Crownfall
             return GameManager.ClampToMap(center + new Vector3(col * spacing - offset, 0, row * spacing - offset));
         }
 
+        /// <summary>Shrinking ring where the order was given, plus a short "yes, my lord" blip.</summary>
         static void SpawnMarker(Vector3 pos, Color color)
         {
-            var m = GameObject.CreatePrimitive(PrimitiveType.Cylinder);
-            Destroy(m.GetComponent<Collider>());
-            m.transform.position = new Vector3(pos.x, 0.05f, pos.z);
-            m.transform.localScale = new Vector3(0.8f, 0.02f, 0.8f);
-            Shapes.Paint(m, color);
-            Destroy(m, 0.4f);
+            Fx.OrderMarker(pos, color);
+            SoundManager.PlayUI(SoundId.Acknowledge, 0.5f, 0.25f);
+        }
+
+        // ---------- Hover and rally flag ----------
+
+        Entity hovered;
+        Transform rallyFlag;
+
+        void UpdateHover(bool overHud)
+        {
+            Entity now = null;
+            if (!overHud && !IsDragging && PickUnderMouse(out var e, out _)) now = e;
+            if (now == hovered) return;
+            if (hovered != null) hovered.SetHovered(false);
+            hovered = now;
+            if (hovered != null) hovered.SetHovered(true);
+        }
+
+        void LateUpdate()
+        {
+            // Show a little flag at the selected building's rally point.
+            var b = SelectedOwnBuilding;
+            bool show = b != null && b.RallyPoint.HasValue;
+            if (show && rallyFlag == null)
+            {
+                rallyFlag = new GameObject("Rally Flag").transform;
+                LowPoly.Part(LowPoly.Box, rallyFlag, new Vector3(0, 0.75f, 0), new Vector3(0.06f, 1.5f, 0.06f), new Color(0.35f, 0.25f, 0.15f));
+                LowPoly.Part(LowPoly.Box, rallyFlag, new Vector3(0.28f, 1.3f, 0), new Vector3(0.5f, 0.32f, 0.03f), Me.Color);
+                LowPoly.Part(LowPoly.Ring, rallyFlag, new Vector3(0, 0.04f, 0), new Vector3(0.9f, 1f, 0.9f), new Color(1f, 1f, 0.4f));
+            }
+            if (rallyFlag != null)
+            {
+                rallyFlag.gameObject.SetActive(show);
+                if (show) rallyFlag.position = b.RallyPoint.Value;
+            }
         }
 
         // ---------- Hotkeys & HUD actions ----------

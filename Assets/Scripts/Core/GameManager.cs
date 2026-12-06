@@ -52,19 +52,27 @@ namespace Crownfall
             {
                 if (f.Defeated || f.Buildings.Count > 0) continue;
                 f.Defeated = true;
-                if (!f.IsPlayer) HUD.Flash($"{f.Name} has fallen!");
+                if (!f.IsPlayer) HUD.Flash($"{f.Name} has fallen!", SoundId.Horn);
             }
 
             if (Player.Defeated)
             {
                 IsGameOver = true;
+                OnGameOver(false);
                 Winner = Rivals.Where(r => !r.Defeated).OrderByDescending(r => r.Buildings.Count).FirstOrDefault();
             }
             else if (Rivals.All(r => r.Defeated))
             {
                 IsGameOver = true;
                 Winner = Player;
+                OnGameOver(true);
             }
+        }
+
+        void OnGameOver(bool won)
+        {
+            if (SoundManager.Instance != null) SoundManager.Instance.StopMusic();
+            SoundManager.PlayUI(won ? SoundId.Victory : SoundId.Defeat, 0.9f);
         }
 
         /// <summary>Wipe the map and start a fresh game (works in any scene).</summary>
@@ -73,6 +81,8 @@ namespace Crownfall
             foreach (var e in Entity.All.ToArray()) if (e != null) Destroy(e.gameObject);
             foreach (var n in ResourceNode.All.ToArray()) if (n != null) Destroy(n.gameObject);
             foreach (var p in FindObjectsByType<Projectile>(FindObjectsSortMode.None)) Destroy(p.gameObject);
+            Fx.Clear();
+            if (SoundManager.Instance != null) SoundManager.Instance.ResumeMusic();
             var ground = GameObject.Find("Ground");
             if (ground != null) Destroy(ground);
             Destroy(gameObject); // the bootstrap, this manager, the player controller, HUD and AI

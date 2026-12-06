@@ -118,6 +118,22 @@ namespace Crownfall
             return b;
         });
 
+        /// <summary>A flat ring (like a washer) lying on the ground: outer radius 0.5, facing up.</summary>
+        public static Mesh Ring => Get("Ring", () =>
+        {
+            var b = new Builder(new Vector3(0, -1f, 0)); // "inside" is below, so faces point up
+            const int segments = 40;
+            const float outer = 0.5f, inner = 0.42f;
+            for (int i = 0; i < segments; i++)
+            {
+                float a0 = i / (float)segments * Mathf.PI * 2f, a1 = (i + 1) / (float)segments * Mathf.PI * 2f;
+                var d0 = new Vector3(Mathf.Cos(a0), 0, Mathf.Sin(a0));
+                var d1 = new Vector3(Mathf.Cos(a1), 0, Mathf.Sin(a1));
+                b.Quad(d0 * inner, d0 * outer, d1 * outer, d1 * inner);
+            }
+            return b;
+        });
+
         /// <summary>A 20-sided ball of radius 0.5 centred on its middle.</summary>
         public static Mesh Ico => Get("Ico", () => IcoBuilder(0, 0f));
 

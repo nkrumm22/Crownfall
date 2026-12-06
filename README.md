@@ -39,6 +39,12 @@ You can swap in your own 3D models at any time (see "Using your own 3D models" b
 - **Minimap** in the bottom-left corner: left-click or drag to move the camera, right-click to send selected units.
 - **Combat**: melee and ranged attacks, health bars, units fight back and auto-attack enemies that come close.
 - **Two AI opponents**: each runs its own economy with farms, follows a build order, researches upgrades, trains an army, defends its base and sends bigger attack waves over time. They usually go for you, but sometimes fight each other. The first wave comes after about 4 minutes, and the second house waits a minute longer.
+- **Sound and music**: every sound effect and the looping medieval theme are synthesised in code
+  (no audio files), including sword clashes, arrows, chopping, mining, hammering, horns and fanfares.
+  Press **M** to toggle the music.
+- **Game feel**: sparks and wood chips on hits, units flinch when struck and topple over when they die,
+  buildings crumble into rubble with a cloud of dust, rings pop under selected units, a faint ring shows
+  what's under the mouse, order markers shrink away, and a flag marks your rally point.
 - **Win / lose**: a house is defeated when it has no buildings left. Destroy both rivals to win. Press **R** to play again.
 
 ## How to open and play it
@@ -75,6 +81,7 @@ Tip: in the Game view, set **Play Maximized** (or pick a large resolution) so th
 | Set a rally point | Select a Barracks/Stable/Keep and right-click the ground |
 | Move the camera | **WASD**, arrow keys, or push the mouse to the screen edge |
 | Zoom | Mouse wheel |
+| Music on/off | **M** |
 | Look somewhere / send units far away | Left-click / right-click the minimap |
 | Jump to your Keep | **Space** |
 | Cancel / deselect | **Esc** or right-click |
@@ -111,6 +118,11 @@ Assets/
       NavGrid.cs         The walkable/blocked grid and A* pathfinding
     Visibility/
       FogOfWar.cs        Which parts of the map you can see, and hiding enemies in the fog
+    Audio/
+      SoundBank.cs       Synthesises every sound effect and the music in code
+      SoundManager.cs    Plays sounds (quieter when far away, silent in the fog)
+    Effects/
+      Fx.cs              Sparks, chips, dust, order markers, falling bodies, collapsing buildings
     Visuals/
       LowPoly.cs         Makes flat-shaded meshes (boxes, prisms, cones, roofs, rocks) and shared materials
       Models.cs          Builds every unit, building, tree and gold mine model
@@ -157,7 +169,7 @@ walk animation.
 - Pathfinding is grid-based and units only avoid each other locally, so big armies in tight gaps
   can still jostle a bit.
 - The AI houses ignore fog of war (they always know where you are).
-- No sound or saving yet.
+- No saving yet.
 - To see the whole map while testing, select `Crownfall Game` during Play and untick **Fog Enabled** on the Fog Of War component.
 - The UI uses Unity's simple built-in `OnGUI` system; a later version could move to UI Toolkit or uGUI.
 
