@@ -76,6 +76,7 @@ namespace Crownfall
         public void TakeDamage(float amount, Entity attacker)
         {
             if (!IsAlive) return;
+            amount = ModifyIncomingDamage(amount);
             Health -= amount;
             LastDamagedTime = Time.time;
             if (Faction != null) Faction.NotifyAttacked(Position);
@@ -86,6 +87,9 @@ namespace Crownfall
                 Die();
             }
         }
+
+        /// <summary>Armour upgrades shrink incoming damage here.</summary>
+        protected virtual float ModifyIncomingDamage(float amount) => amount;
 
         protected virtual void OnDamaged(Entity attacker) { }
 

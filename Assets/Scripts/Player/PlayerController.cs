@@ -232,7 +232,16 @@ namespace Crownfall
                 int i = 0;
                 foreach (var u in units)
                 {
-                    if (u.IsPeasant && !ownBuilding.IsComplete) u.OrderBuild(ownBuilding);
+                    if (u.IsPeasant && ownBuilding.IsComplete && ownBuilding.FoodNode != null)
+                    {
+                        // Work the farm, if there's room; otherwise find another farm with space.
+                        var field = ownBuilding.FoodNode.HasRoomForWorker(Me) || u.GatherNode == ownBuilding.FoodNode
+                            ? ownBuilding.FoodNode
+                            : ResourceNode.FindNearest(ResourceType.Food, ownBuilding.Position, 60f, Me);
+                        if (field != null) u.OrderGather(field);
+                        else { HUD.Flash($"Each farm fits {GameData.FarmWorkersPerFarm} workers. Build more farms!"); u.OrderMove(ownBuilding.Position); }
+                    }
+                    else if (u.IsPeasant && !ownBuilding.IsComplete) u.OrderBuild(ownBuilding);
                     else if (u.IsPeasant && ownBuilding.Stats.IsDropOff && u.CarryAmount > 0) u.OrderReturnCargo();
                     else u.OrderMove(FormationPoint(ownBuilding.Position, i++, units.Count));
                 }
@@ -295,6 +304,8 @@ namespace Crownfall
             {
                 foreach (var t in SelectedOwnBuilding.Stats.Trains)
                     if (GameInput.Pressed(HotkeyFor(GameData.Units[t].Hotkey))) TrainFromSelected(t);
+                foreach (var u in SelectedOwnBuilding.Stats.Researches)
+                    if (GameInput.Pressed(HotkeyFor(GameData.Upgrades[u].Hotkey))) ResearchFromSelected(u);
             }
 
             if (GameInput.Pressed(GKey.F) && HasMilitarySelected) AttackMoveArmed = true;
@@ -309,6 +320,8 @@ namespace Crownfall
             {
                 case "X": return GKey.X;
                 case "C": return GKey.C;
+                case "V": return GKey.V;
+                case "B": return GKey.B;
                 default: return GKey.Z;
             }
         }
@@ -320,6 +333,15 @@ namespace Crownfall
         }
 
         public void ArmAttackMove() { if (HasMilitarySelected) AttackMoveArmed = true; }
+
+        public void ResearchFromSelected(UpgradeType upgrade)
+        {
+            var b = SelectedOwnBuilding;
+            if (b == null) return;
+            string reason = b.ResearchBlockReason(upgrade);
+            if (reason != null) { HUD.Flash(reason); return; }
+            b.TryResearch(upgrade);
+        }
 
         public void TrainFromSelected(UnitType type)
         {

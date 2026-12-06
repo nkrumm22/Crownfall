@@ -14,6 +14,13 @@ namespace Crownfall
 
         public int Gold = GameData.StartingGold;
         public int Wood = GameData.StartingWood;
+        public int Food = GameData.StartingFood;
+
+        /// <summary>Set when this house has lost all its buildings.</summary>
+        public bool Defeated;
+
+        readonly HashSet<UpgradeType> researched = new HashSet<UpgradeType>();
+        readonly HashSet<UpgradeType> researching = new HashSet<UpgradeType>();
 
         public readonly List<Unit> Units = new List<Unit>();
         public readonly List<Building> Buildings = new List<Building>();
@@ -30,21 +37,34 @@ namespace Crownfall
         public int QueuedUnits => Buildings.Sum(b => b.QueueCount);
         public int Population => Units.Count + QueuedUnits;
 
-        public bool CanAfford(int gold, int wood) => Gold >= gold && Wood >= wood;
+        public bool CanAfford(int gold, int wood, int food = 0) => Gold >= gold && Wood >= wood && Food >= food;
 
-        public bool TrySpend(int gold, int wood)
+        public bool TrySpend(int gold, int wood, int food = 0)
         {
-            if (!CanAfford(gold, wood)) return false;
-            Gold -= gold; Wood -= wood;
+            if (!CanAfford(gold, wood, food)) return false;
+            Gold -= gold; Wood -= wood; Food -= food;
             return true;
         }
 
-        public void Refund(int gold, int wood) { Gold += gold; Wood += wood; }
+        public void Refund(int gold, int wood, int food = 0) { Gold += gold; Wood += wood; Food += food; }
 
         public void AddResource(ResourceType type, int amount)
         {
-            if (type == ResourceType.Gold) Gold += amount; else Wood += amount;
+            if (type == ResourceType.Gold) Gold += amount;
+            else if (type == ResourceType.Wood) Wood += amount;
+            else Food += amount;
         }
+
+        // ---------- Upgrades ----------
+
+        public bool HasUpgrade(UpgradeType u) => researched.Contains(u);
+        public bool IsResearching(UpgradeType u) => researching.Contains(u);
+        public void StartResearch(UpgradeType u) => researching.Add(u);
+        public void CancelResearch(UpgradeType u) => researching.Remove(u);
+        public void FinishResearch(UpgradeType u) { researching.Remove(u); researched.Add(u); }
+
+        public int CarryCapacity => HasUpgrade(UpgradeType.IronTools) ? 15 : GameData.PeasantCarryAmount;
+        public float GatherTime => GameData.PeasantGatherTime * (HasUpgrade(UpgradeType.IronTools) ? 0.7f : 1f);
 
         public bool HasCompleted(BuildingType type) => Buildings.Any(b => b.Type == type && b.IsComplete);
 
